@@ -1,20 +1,28 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { resolverCodigo } from '@/lib/redirect';
+import { normalizarCodigo } from '@/lib/codigo';
 import { isDemo } from '@/lib/env';
+import { MENSAGENS_ESTADO, paginaEstadoHtml } from '@/lib/pagina-estado';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function semCache(res: NextResponse) {
-  res.headers.set('Cache-Control', 'no-store, max-age=0');
+/** Nenhum navegador, CDN ou proxy pode guardar a resposta: o estado vem do banco a cada leitura. */
+function semCache<T extends Response>(res: T): T {
+  res.headers.set('Cache-Control', 'private, no-store, no-cache, max-age=0, must-revalidate');
+  res.headers.set('CDN-Cache-Control', 'no-store');
+  res.headers.set('Pragma', 'no-cache');
+  res.headers.set('Expires', '0');
   res.headers.set('X-Robots-Tag', 'noindex');
   return res;
 }
 
 /**
  * Rota pública do QR Code / NFC: /r/CODIGO
+ * - Não usa cookie, sessão, localStorage nem nada do aparelho: só o código da URL e o banco.
  * - O destino vem SEMPRE do banco (nunca da URL), então não há redirecionamento aberto.
  * - Não expõe dados do cliente: o visitante só recebe o redirecionamento ou uma página de estado.
+ * - A página de estado é servida neste mesmo endereço (sem redirecionar para outra URL).
  */
 export async function GET(request: NextRequest, { params }: { params: { codigo: string } }) {
   let bruto = params.codigo;
@@ -36,6 +44,10 @@ export async function GET(request: NextRequest, { params }: { params: { codigo: 
     return semCache(NextResponse.redirect(resultado.url, 302));
   }
 
-  const destino = new URL(`/indisponivel?motivo=${resultado.motivo}`, request.url);
-  return semCache(NextResponse.redirect(destino, 302));
+  return semCache(
+    new NextResponse(paginaEstadoHtml(resultado.motivo, normalizarCodigo(bruto)), {
+      status: MENSAGENS_ESTADO[resultado.motivo].http,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }),
+  );
 }

@@ -103,11 +103,14 @@ export function ConfigurarWizard({
             <dd className="mt-1 break-all font-mono text-zinc-200">{r.destino_url}</dd>
           </div>
         </dl>
+        <p className="mx-auto mt-4 max-w-lg text-xs text-muted">
+          O QR Code e o chip NFC usam esse mesmo link. Qualquer celular que ler a plaquinha, de qualquer rede, cai no destino acima.
+        </p>
         <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
           <a href={`/r/${r.codigo_publico}`} target="_blank" rel="noopener" className="btn-accent">
             <ExternalLink className="h-4 w-4" aria-hidden /> Testar redirecionamento
           </a>
-          <Link href={`/painel/plaquinhas/${r.id}`} className="btn-secondary">Ver plaquinha</Link>
+          <Link href={`/painel/plaquinhas/${r.id}`} className="btn-secondary">Ver plaquinha e gravar NFC</Link>
           <button type="button" className="btn-secondary" onClick={() => window.location.assign('/painel/configurar')}>
             <RotateCcw className="h-4 w-4" aria-hidden /> Configurar outra
           </button>

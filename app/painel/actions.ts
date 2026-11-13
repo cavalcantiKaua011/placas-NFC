@@ -9,11 +9,12 @@ import { DestinoInvalido, isDestinoTipo, montarDestinoUrl } from '@/lib/destino'
 import { DEMO_COOKIE } from '@/lib/demo-cookie';
 import { isDemo } from '@/lib/env';
 import { onlyDigits, parseBRL } from '@/lib/format';
-import { getSiteUrl, urlPublica } from '@/lib/site';
+import { getSiteUrl, siteUrlConfigurada, urlPublica } from '@/lib/site';
+import { FORMATO_ALVO_CM, validarDistribuicao } from '@/lib/pptx/plano';
 import { ErroDeNegocio, type Repo } from '@/lib/data/repo';
 import { reiniciarDemo } from '@/lib/data/demo-repo';
 import { createClient } from '@/lib/supabase/server';
-import { STATUS_LIST, type ActionState, type ClienteDados, type Status } from '@/lib/types';
+import { LOTE_STATUS_LIST, NFC_METODOS, STATUS_LIST, type ActionState, type ClienteDados, type LoteStatus, type NfcMetodo, type Status } from '@/lib/types';
 
 /* ------------------------------------------------------------------ */
 /* Utilitários                                                         */
@@ -190,10 +191,8 @@ export async function configurarPlaquinha(_: ResultadoConfiguracao, fd: FormData
       );
     }
 
-    if (novoCliente) clienteId = (await repo.criarCliente(novoCliente)).id;
-    await repo.vincularCliente(id, clienteId);
-    await repo.salvarDestino(id, destino);
-    if (p.status !== 'ativa') await repo.alterarStatus(id, 'ativa');
+    // Cliente, destino e ativação numa única operação no banco: ou grava tudo, ou nada.
+    await repo.configurar(id, { clienteId: novoCliente ? null : clienteId, novoCliente, destino });
 
     atualizarTelas();
     return {
@@ -285,12 +284,125 @@ export async function alterarStatus(id: string, status: Status): Promise<ActionS
 export async function excluirPlaquinha(id: string): Promise<ActionState> {
   try {
     const { repo } = await acaoAdmin();
+    const p = await repo.obterPlaquinha(id);
+    if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
+    if (p.lote_id) throw new ErroDeNegocio('Plaquinha de lote de produção não pode ser excluída. Use "Desativar".');
+    if (p.status === 'ativa') throw new ErroDeNegocio('Desative a plaquinha antes de excluir.');
     await repo.excluirPlaquinha(id);
     atualizarTelas();
   } catch (e) {
     return { error: mensagemDeErro(e) };
   }
   redirect('/painel/plaquinhas');
+}
+
+/* ------------------------------------------------------------------ */
+/* NFC                                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Registra a gravação do chip. `web_nfc` só é aceito vindo do fluxo do navegador
+ * (que gravou de fato); `verificado` indica que a URL foi lida de volta do chip.
+ * `app_externo` e `fornecedor` são confirmações manuais e ficam registradas como tal.
+ */
+export async function registrarNfc(id: string, metodo: NfcMetodo | null, verificado = false): Promise<ActionState> {
+  try {
+    const { repo, demo } = await acaoAdmin();
+    if (metodo !== null && !NFC_METODOS.includes(metodo)) throw new ErroDeNegocio('Método de gravação inválido.');
+    const p = await repo.obterPlaquinha(id);
+    if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
+    await repo.registrarNfc(id, metodo, metodo === 'web_nfc' ? Boolean(verificado) : false);
+    atualizarTelas();
+    return sucesso(metodo ? 'Gravação do NFC registrada.' : 'NFC voltou para pendente.', demo);
+  } catch (e) {
+    return { error: mensagemDeErro(e) };
+  }
+}
+
+export async function registrarNfcLote(loteId: string): Promise<ActionState> {
+  try {
+    const { repo, demo } = await acaoAdmin();
+    if (!(await repo.obterLote(loteId))) throw new ErroDeNegocio('Lote não encontrado.');
+    const n = await repo.registrarNfcLote(loteId, 'fornecedor');
+    atualizarTelas();
+    return sucesso(n ? `${n} unidade(s) marcadas como gravadas pelo fornecedor.` : 'Nenhuma unidade pendente neste lote.', demo);
+  } catch (e) {
+    return { error: mensagemDeErro(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Lotes de produção                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface ResultadoLote extends ActionState {
+  loteId?: string;
+}
+
+export async function criarLote(_: ResultadoLote, fd: FormData): Promise<ResultadoLote> {
+  try {
+    const { repo, demo } = await acaoAdmin();
+    if (!demo && !siteUrlConfigurada()) {
+      throw new ErroDeNegocio(
+        'Defina NEXT_PUBLIC_SITE_URL com o domínio definitivo antes de criar lotes: o domínio vai dentro de cada QR Code e de cada chip.',
+      );
+    }
+    const quantidade = Number(fd.get('quantidade'));
+    let bruta: unknown;
+    try {
+      bruta = JSON.parse(String(fd.get('distribuicao') ?? '[]'));
+    } catch {
+      throw new ErroDeNegocio('Distribuição de artes inválida.');
+    }
+    const distribuicao = (Array.isArray(bruta) ? bruta : []).map((d) => ({
+      arte: String((d as { arte?: unknown })?.arte ?? ''),
+      quantidade: Number((d as { quantidade?: unknown })?.quantidade),
+    }));
+    const v = validarDistribuicao(quantidade, distribuicao);
+    if (!v.ok) throw new ErroDeNegocio(v.erros[0]);
+    const chave = texto(fd, 'chave', 80);
+    if (!/^[\w-]{8,80}$/.test(chave)) throw new ErroDeNegocio('Pedido inválido. Feche e abra a janela de novo.');
+
+    const lote = await repo.criarLote({
+      quantidade,
+      distribuicao: v.limpa,
+      chave,
+      siteUrl: getSiteUrl(),
+      formatoCm: FORMATO_ALVO_CM,
+      observacoes: texto(fd, 'observacoes', 500) || null,
+    });
+
+    // Conferência depois de gravar: o que está no banco tem de bater com o que foi pedido.
+    if (lote.unidades !== quantidade || lote.codigos_distintos !== quantidade) {
+      throw new ErroDeNegocio(
+        `O lote ${lote.codigo} ficou com ${lote.unidades} unidade(s) e ${lote.codigos_distintos} código(s) distintos para ${quantidade} solicitada(s). Não exporte e avise o suporte.`,
+      );
+    }
+    atualizarTelas();
+    return { ...sucesso(`Lote ${lote.codigo} criado com ${lote.unidades} plaquinhas.`, demo), loteId: lote.id };
+  } catch (e) {
+    return { error: mensagemDeErro(e) };
+  }
+}
+
+export async function alterarStatusLote(id: string, status: LoteStatus): Promise<ActionState> {
+  try {
+    const { repo, demo } = await acaoAdmin();
+    if (!LOTE_STATUS_LIST.includes(status)) throw new ErroDeNegocio('Status inválido.');
+    const lote = await repo.obterLote(id);
+    if (!lote) throw new ErroDeNegocio('Lote não encontrado.');
+    if (status === 'cancelado' && (lote.vinculadas > 0 || lote.ativas > 0)) {
+      throw new ErroDeNegocio('Este lote já tem plaquinhas vinculadas a clientes e não pode ser cancelado.');
+    }
+    if ((status === 'enviado' || status === 'recebido') && lote.exportacoes === 0) {
+      throw new ErroDeNegocio('Gere o arquivo de impressão antes de marcar o lote como enviado.');
+    }
+    await repo.alterarStatusLote(id, status);
+    atualizarTelas();
+    return sucesso('Status do lote atualizado.', demo);
+  } catch (e) {
+    return { error: mensagemDeErro(e) };
+  }
 }
 
 /* ------------------------------------------------------------------ */

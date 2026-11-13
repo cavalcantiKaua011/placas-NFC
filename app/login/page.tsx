@@ -3,11 +3,12 @@ import { ArrowLeft, FlaskConical } from 'lucide-react';
 import { isDemo, supabaseEnv } from '@/lib/env';
 import { Logo } from '@/components/ui/Logo';
 import { LoginForm } from './LoginForm';
+import { destinoSeguro } from '@/lib/destino-login';
 
 export const metadata = { title: 'Entrar' };
 export const dynamic = 'force-dynamic';
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: { searchParams: { next?: string } }) {
   const demo = isDemo();
   const configurado = Boolean(supabaseEnv());
 
@@ -43,7 +44,7 @@ export default function LoginPage() {
             <>
               <h1 className="text-lg font-semibold tracking-tight">Entrar no painel</h1>
               <p className="mt-1 text-sm text-muted">Acesso restrito ao administrador.</p>
-              <LoginForm />
+              <LoginForm destino={destinoSeguro(searchParams.next)} />
             </>
           ) : (
             <>

@@ -32,15 +32,9 @@ function Caixa({ checked, onChange, label, indeterminate = false }: { checked: b
 export function ListaPlaquinhas({
   itens,
   base,
-  totalFiltro,
-  filtro,
-  demo,
 }: {
   itens: PlaquinhaItem[];
   base: string;
-  totalFiltro: number;
-  filtro: { busca: string; status: string };
-  demo: boolean;
 }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [aberto, setAberto] = useState(false);
@@ -82,10 +76,10 @@ export function ListaPlaquinhas({
               </button>
             </>
           ) : (
-            'Marque as plaquinhas para gerar o arquivo de impressão.'
+            'Para produzir estoque novo, use Lotes de produção. Marque plaquinhas aqui só para reimprimir.'
           )}
         </p>
-        <BotaoGerarPptx onClick={abrir} quantidade={sel.size || undefined} />
+        <BotaoGerarPptx onClick={abrir} quantidade={sel.size} />
       </div>
 
       {/* Desktop */}
@@ -116,7 +110,12 @@ export function ListaPlaquinhas({
                   <Link href={`/painel/plaquinhas/${p.id}`} className="font-mono text-[13px] font-medium text-zinc-100 hover:text-accent">
                     {p.codigo_publico}
                   </Link>
-                  <p className="font-mono text-[11px] text-zinc-500">{p.codigo}</p>
+                  <p className="font-mono text-[11px] text-zinc-500">
+                    {p.codigo}
+                    {p.lote_codigo && <> · {p.lote_codigo}</>}
+                    {' · '}
+                    <span className={p.nfc_gravado_em ? 'text-emerald-400/80' : 'text-amber-400/80'}>NFC {p.nfc_gravado_em ? 'gravado' : 'pendente'}</span>
+                  </p>
                 </td>
                 <td className="max-w-[220px] px-4 py-3">
                   {p.nome_empresa ? (
@@ -183,10 +182,7 @@ export function ListaPlaquinhas({
         open={aberto}
         onClose={() => setAberto(false)}
         selecionadas={Array.from(sel)}
-        totalFiltro={totalFiltro}
-        filtro={filtro}
-        origemInicial={sel.size ? 'selecionadas' : 'filtro'}
-        demo={demo}
+        comArteDeLote={itens.filter((p) => sel.has(p.id) && p.arte).length}
       />
     </>
   );

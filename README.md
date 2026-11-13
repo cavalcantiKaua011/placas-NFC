@@ -18,7 +18,12 @@ QR Code / chip NFC  ──►  https://SEU-DOMINIO/r/K7M2QX9P  ──►  destin
   e uma **etiqueta interna** sequencial (`NFC-0001`) que só aparece no painel.
 - A rota pública `/r/CODIGO` consulta o banco, registra a leitura e redireciona. O destino **vem sempre do banco**,
   nunca da URL (não existe redirecionamento aberto). Só destinos `https://` são aceitos.
-- Plaquinha aguardando configuração, desativada ou inexistente mostra uma página de estado, sem redirecionar.
+- Plaquinha aguardando configuração, desativada ou inexistente mostra uma página de estado **na própria URL**
+  `/r/CODIGO` (200/404/503), sem redirecionar para outro endereço. Assim, quando a plaquinha é ativada, o mesmo
+  aparelho que viu "não ativada" passa a ser redirecionado ao recarregar.
+- Nenhuma resposta de `/r/` pode ficar em cache (`Cache-Control: private, no-store`, `CDN-Cache-Control: no-store`)
+  e nenhuma grava cookie: o estado vem **só do banco**, igual em qualquer aparelho, navegador ou rede.
+- QR Code e chip NFC de uma plaquinha usam **a mesma URL**. Um código nunca é reaproveitado, nem depois de excluído.
 - A leitura grava só **data/hora e tipo de aparelho** (iPhone, Android, computador). O IP **não** é salvo; com
   `IP_HASH_SALT` definido, um hash diário do IP é usado apenas para não contar várias vezes a mesma leitura (30 s).
 - Se o registro da leitura falhar, o redirecionamento acontece mesmo assim.
@@ -34,7 +39,7 @@ QR Code / chip NFC  ──►  https://SEU-DOMINIO/r/K7M2QX9P  ──►  destin
 |---|---|---|
 | Site público | `/` | aberto, sem dados reais |
 | Login | `/login` | aberto |
-| Painel | `/painel` (visão geral), `/painel/plaquinhas`, `/painel/configurar`, `/painel/clientes`, `/painel/acessos`, `/painel/configuracoes` | **somente administrador** |
+| Painel | `/painel` (visão geral), `/painel/plaquinhas`, `/painel/lotes`, `/painel/configurar`, `/painel/clientes`, `/painel/acessos`, `/painel/configuracoes` | **somente administrador** |
 | Redirecionamento | `/r/[codigo]` | aberto, retorna só o redirecionamento |
 | Estado | `/indisponivel` | aberto, mensagem genérica |
 
@@ -54,8 +59,16 @@ lib/
   data/demo-repo.ts         implementação de demonstração (memória, dados fictícios)
   destino.ts, codigo.ts     validações (HTTPS, WhatsApp, Instagram, códigos)
   redirect.ts               lógica da rota /r/
-supabase/migrations/        SQL (001 = schema original, 002 = reestruturação não destrutiva)
-tests/                      testes unitários (Vitest)
+  pagina-estado.ts          página "não ativada / desativada / não encontrada" servida em /r/CODIGO
+  dispositivo.ts            detecção de iPhone/Android, câmera e Web NFC; mensagens de erro da câmera
+  qr-leitura.ts             leitor de QR em JavaScript puro (jsQR), usado onde não há BarcodeDetector
+  etapas.ts                 etapas de preparação (identidade, QR, NFC, preparada, vinculada, ativa)
+  pptx/                     plano de artes, gerador, conferência do arquivo e exportação de lote
+supabase/migrations/        SQL (001 = schema original, 002 = reestruturação, 003 = lotes e NFC; todas não destrutivas)
+supabase/reversao/          reversão da 003 (mantém plaquinhas, clientes, destinos e acessos)
+supabase/*.sql              cópia de segurança, checagem prévia e comparação usadas na publicação
+docs/PUBLICACAO.md          roteiro de publicação em produção com preservação de dados
+tests/                      testes (Vitest); tests/banco roda as migrações num Postgres real (PGlite)
 ```
 
 ## 3. Três ambientes
@@ -136,6 +149,25 @@ As colunas antigas `acessos.ip`, `acessos.user_agent` e `plaquinhas.qr_code` con
 preenchidas (o QR é gerado na hora a partir do domínio atual). Se quiser apagar o IP já gravado pela versão anterior:
 `update public.acessos set ip = null, user_agent = null;` (opcional, irreversível).
 
+### Migração 003 — lotes de produção e NFC (não destrutiva)
+Siga **`docs/PUBLICACAO.md`**: cópia de segurança → checagem prévia → 003 → comparação → deploy. Ordem obrigatória:
+**003 primeiro, deploy depois** (o site antigo funciona com o banco migrado; o site novo precisa da 003 para
+ativar plaquinhas).
+
+| Mudança | Motivo |
+|---|---|
+| tabelas `lotes` e `lote_exportacoes` | rastrear cada pedido da gráfica e cada arquivo gerado (histórico só de acréscimo) |
+| `plaquinhas.lote_id`, `arte` | cada unidade física sabe de que lote e de que arte é; não mudam depois de criadas |
+| `plaquinhas.nfc_gravado_em`, `nfc_metodo`, `nfc_verificado` | "NFC gravado" só com registro de quando, como e se foi conferido por leitura |
+| tabela `codigos_emitidos` + triggers | um código nunca volta a ser emitido ou importado, nem depois de excluído |
+| plaquinha de lote não pode ser excluída | proteger o que já foi para a gráfica (use "Desativar") |
+| `criar_lote()` | lote inteiro numa transação, com chave de idempotência: repetir o pedido devolve o mesmo lote |
+| `configurar_plaquinha()` | cliente + destino + ativação numa única transação (antes eram três gravações) |
+| `vw_plaquinhas` (colunas novas no fim) e `vw_lotes` | listagens |
+
+`resolver_redirect()` (rota pública) **não** é alterada. Plaquinhas existentes ficam sem lote, sem arte e com NFC
+"pendente" até alguém registrar a gravação.
+
 ## 6. Variáveis de ambiente
 
 | Variável | Obrigatória | Descrição |
@@ -162,41 +194,76 @@ A chave `service_role` **não** é usada. Não a cadastre em lugar nenhum deste 
 2. Variáveis: apenas `DEMO_MODE=true` (sem chaves do Supabase).
 3. Deploy → a URL `placas-nfc-demo.vercel.app` mostra o site e o botão "Entrar na demonstração".
 
-## 8. PowerPoint para impressão
+## 8. Lotes de produção e arquivo de impressão
 
-Em **Minhas Plaquinhas**, marque as plaquinhas (ou use "Todas do filtro atual") e clique em
-**Gerar PowerPoint para Impressão**. Escolha **Todas as artes** (6 variações, mesmo QR em todas) ou
-**Escolher artes**. A tela mostra plaquinhas, modelos, unidades e slides antes de gerar.
+### Lote novo (pedido da gráfica)
+**Lotes de produção → Novo lote.** Informe o total (ex.: 300) e quantas unidades de cada arte (ex.: 6 × 50, ou
+100/80/60/60). O botão só libera quando a soma fecha com o total. Nada é criado automaticamente: lote só existe se
+alguém criar no painel.
 
+Regras que o sistema garante (banco + servidor + conferência do arquivo):
+- **Uma unidade física = um código = um QR.** O mesmo código nunca aparece em duas artes nem duas vezes no arquivo.
+- O lote é criado numa transação só, com chave de idempotência: clique duplo, rede lenta ou reenvio devolvem o
+  **mesmo** lote, sem criar um segundo conjunto de códigos.
+- Exportar de novo **reusa os mesmos códigos**. Falha na exportação não gera códigos novos.
+- Antes de gerar, a tela mostra o resumo (total, por arte, páginas, formato). Depois de gerar, o arquivo é **reaberto e
+  conferido** (códigos, URLs, imagens dos QR por hash, arte de cada unidade, tamanhos). Se algo não bate, o download é
+  bloqueado.
+- Cada exportação fica registrada no lote (nome do arquivo, SHA-256, unidades, páginas, layout, se estava aprovado).
+- Também há **CSV dos códigos** do lote (para a gráfica e para gravar NFC em série).
+
+### Reimpressão
+Em **Minhas Plaquinhas**, marque plaquinhas existentes → "Reimprimir selecionadas". Plaquinha de lote mantém sua arte.
+O sistema avisa que reimprimir cria uma segunda placa física com o mesmo código.
+
+### Formato
 | Item | Valor |
 |---|---|
-| Slide | 50,8 × 28,575 cm (o mesmo do PowerPoint de produção) |
-| Grade | 4 colunas × 2 linhas = 8 por slide, um modelo de arte por slide |
-| Cartão | 12 × 12 cm (a arte original mede 11,75 cm e é ampliada 2,15% sem alterar o desenho) |
-| QR Code | 3 × 3 cm, centralizado na área das cantoneiras; PNG ~1200 px, preto puro em branco, margem de 2 módulos |
-| Conteúdo do QR | `NEXT_PUBLIC_SITE_URL/r/CODIGO_PUBLICO` (o código já existente; nada é criado ou alterado) |
+| Formato aprovado para fabricação | **10 × 10 cm** |
+| Modelo carregado hoje | 12 × 12 cm (`assets/pptx/referencia-producao.pptx`, QR 3 × 3 cm, 8 por slide) |
+| Conteúdo do QR | `NEXT_PUBLIC_SITE_URL/r/CODIGO_PUBLICO`, PNG ~1200 px preto puro, margem de 2 módulos |
 
-Como funciona: as 6 artes foram extraídas **do próprio PowerPoint de produção**
-(`assets/pptx/referencia-producao.pptx`, slide 1) por `scripts/extrair-modelo-pptx.py`, que gera
-`lib/pptx/modelo.generated.ts`. O gerador (`lib/pptx/gerar.ts`, com JSZip) copia as formas, textos e imagens
-originais, posiciona na grade e insere o QR. Em produção é obrigatório definir `NEXT_PUBLIC_SITE_URL`.
+> **O modelo 10 × 10 ainda não foi entregue.** Enquanto isso, todo arquivo sai com o nome
+> `..._CONFERENCIA-modelo-12cm-NAO-ENVIAR_...` e a tela diz "não aprovado para fabricação". Esses arquivos servem só
+> para conferir códigos. Quando o PPT de referência 10 × 10 chegar: substitua o slide 1 de
+> `assets/pptx/referencia-producao.pptx`, rode `python3 scripts/extrair-modelo-pptx.py` (requer `pip install lxml`),
+> ajuste `MEDIDAS` e `LAYOUT` em `lib/pptx/plano.ts` e rode `npm test`. O arquivo passa a sair como `APROVADO-10cm`
+> só quando o modelo carregado medir 10 cm **e** a conferência estiver íntegra.
 
-**Se as artes mudarem:** atualize o slide 1 do PowerPoint de referência (6 artes sem QR, mesma ordem:
-Google azul, Google preto, Instagram colorido, Instagram preto, WhatsApp verde, WhatsApp preto) e rode
-`python3 scripts/extrair-modelo-pptx.py` (requer `pip install lxml`).
+As fontes das artes (Montserrat, Grand Hotel) precisam estar instaladas no computador que abrir/imprimir o arquivo.
 
-As fontes das artes (Montserrat, Grand Hotel) precisam estar instaladas no computador que abrir/imprimir o arquivo,
-como já acontece com o PowerPoint atual.
+## 9. iPhone, Android e NFC
 
-## 9. Checklist de validação manual (após configurar o Supabase)
+| | iPhone (Safari, Chrome iOS) | Android (Chrome) |
+|---|---|---|
+| Abrir a plaquinha (QR ou NFC) | sim, qualquer navegador | sim |
+| Ler QR no painel | câmera ao vivo com leitor em JavaScript (jsQR) ou **"Ler de uma foto"** | leitor nativo (BarcodeDetector) ou jsQR |
+| Gravar chip NFC pelo navegador | **não existe** (Safari não tem Web NFC) | sim, "Gravar chip agora" (Web NFC) + leitura de conferência |
+| Gravar chip NFC no iPhone | app **NFC Tools** → Escrever → URL → colar o link; depois "Gravei pelo aplicativo e testei" | — |
 
-1. Abrir `/` sem login → página pública, sem dados reais.
-2. Abrir `/painel` sem login → vai para `/login`.
-3. Entrar com um usuário **que não está** em `admins` → "Acesso restrito".
-4. Entrar como administrador → Visão geral com números reais.
-5. Minhas Plaquinhas → Nova plaquinha (gerar 2) e Importar códigos.
-6. Configurar plaquinha → localizar código → novo cliente → destino → Salvar e ativar.
-7. Abrir o link `/r/CODIGO` no celular → deve ir para o destino; a leitura aparece no Histórico.
-8. Desativar a plaquinha → `/r/CODIGO` mostra "Plaquinha desativada".
-9. Tentar salvar destino `http://...` ou `javascript:` → erro.
-10. Testar no celular (menu ☰) e no computador.
+- "NFC gravado" só é marcado com evidência: Web NFC grava **e lê de volta** (`verificado`); pelo app é confirmação
+  manual (`app_externo`, não verificado); gravação em série pelo fornecedor (`fornecedor`, não verificado).
+- Câmera precisa de HTTPS. Mensagens de erro dizem o que fazer (permissão em Ajustes do Site no iPhone, cadeado no
+  Android, câmera em uso, sem câmera).
+- App nativo com Core NFC (iPhone) fica como avaliação futura.
+
+## 10. Checklist de validação manual
+
+Roteiro de publicação e testes em produção: **`docs/PUBLICACAO.md`**. Resumo:
+
+1. `/painel` sem login → `/login`; usuário fora de `admins` → "Acesso restrito".
+2. Plaquinha **já vendida** (só leitura): abrir `/r/CODIGO` em janela anônima, em outro navegador e em outro celular →
+   mesmo destino de antes; recarregar não muda nada.
+3. Plaquinha de **teste** (nunca de cliente): configurar → ler QR no iPhone e no Android → abre o destino.
+4. Gravar NFC: Android pelo botão; iPhone pelo NFC Tools → aproximar o chip → abre o destino.
+5. Lote: criar um lote pequeno de teste → gerar arquivo → conferência íntegra → CSV com os mesmos códigos.
+6. Destino `http://` ou `javascript:` → erro.
+
+## 11. Testes
+
+```bash
+npm test     # 133 testes: rota pública, leitor de QR, lotes, PowerPoint, migrações SQL num Postgres real
+```
+
+Inclui o cenário de 300 unidades = 50 × 6 artes: 300 códigos distintos, 300 QR lidos de volta com jsQR, 50 por arte,
+exportar de novo não cria nada, e a 003 não altera nenhuma plaquinha, cliente, destino ou acesso existente.

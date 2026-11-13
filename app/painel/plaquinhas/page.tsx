@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { Nfc, Wand2 } from 'lucide-react';
+import { Layers, Nfc, Wand2 } from 'lucide-react';
 import { paginaAdmin } from '@/lib/auth';
 import { getSiteUrl } from '@/lib/site';
 import { formatNumber } from '@/lib/format';
@@ -22,7 +22,7 @@ export default async function PlaquinhasPage({
 }: {
   searchParams: { busca?: string; status?: string; pagina?: string };
 }) {
-  const { repo, demo } = await paginaAdmin();
+  const { repo } = await paginaAdmin();
   const busca = (searchParams.busca ?? '').slice(0, 60);
   const status = (STATUS_LIST as string[]).includes(searchParams.status ?? '') ? (searchParams.status as Status) : '';
   const pagina = Math.max(1, Math.floor(Number(searchParams.pagina)) || 1);
@@ -54,6 +54,9 @@ export default async function PlaquinhasPage({
             <Link href="/painel/configurar" className="btn-secondary">
               <Wand2 className="h-4 w-4" aria-hidden /> Configurar
             </Link>
+            <Link href="/painel/lotes" className="btn-secondary">
+              <Layers className="h-4 w-4" aria-hidden /> Lotes de produção
+            </Link>
             <NovaPlaquinhaDialog />
           </>
         }
@@ -84,7 +87,7 @@ export default async function PlaquinhasPage({
         )
       ) : (
         <>
-          <ListaPlaquinhas itens={itens} base={base} totalFiltro={total} filtro={{ busca, status }} demo={demo} />
+          <ListaPlaquinhas itens={itens} base={base} />
 
           <Pagination pagina={pagina} total={total} porPagina={POR_PAGINA} href={href} />
         </>

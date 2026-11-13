@@ -2,17 +2,30 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { urlPublica } from '@/lib/site';
-import type { Acesso, Cliente, ClienteDados, Evento, PlaquinhaDetalhe, PlaquinhaItem, Stats, Status } from '@/lib/types';
-import { ErroDeNegocio, type DestinoDados, type FiltroAcessos, type FiltroPlaquinhas, type Repo } from './repo';
+import type {
+  Acesso, Cliente, ClienteDados, Evento, Exportacao, Lote, LoteStatus, NfcMetodo, PlaquinhaDetalhe, PlaquinhaItem, Stats, Status,
+} from '@/lib/types';
+import {
+  ErroDeNegocio, type Configuracao, type DestinoDados, type FiltroAcessos, type FiltroPlaquinhas, type NovaExportacao, type NovoLote,
+  type Repo,
+} from './repo';
 
 interface PgError {
   code?: string;
   message: string;
 }
 
+/** Estruturas da migração 003 ainda não existem neste banco. */
+const SEM_003 = new Set(['PGRST202', 'PGRST205', '42P01', '42883', '42703']);
+const AVISO_003 = 'Este recurso precisa da migração 003 do banco (supabase/migrations/003_lotes_nfc.sql). Rode-a no Supabase e tente de novo.';
+
 function falha(error: PgError, contexto: string): never {
-  if (error.code === '23505') throw new ErroDeNegocio('Já existe um registro com esse código.');
-  if (error.code === '23514') throw new ErroDeNegocio(error.message.includes('código') ? error.message : 'Dados inválidos.');
+  if (error.code === '23505') {
+    throw new ErroDeNegocio(error.message.includes('já foi emitido') ? error.message : 'Já existe um registro com esse código.');
+  }
+  // Mensagens escritas por nós nas funções e gatilhos do banco (em português) podem ir para a tela.
+  if (error.code === '23514') throw new ErroDeNegocio(/[áéíóúãõç]|plaquinha|lote|arte/i.test(error.message) ? error.message : 'Dados inválidos.');
+  if (error.code && SEM_003.has(error.code)) throw new ErroDeNegocio(AVISO_003);
   if (error.code === '42501') throw new ErroDeNegocio('Sem permissão. Verifique se o usuário é administrador.');
   console.error(`[supabase] ${contexto}:`, error.code, error.message);
   throw new Error(`Erro ao ${contexto}. Tente novamente.`);
@@ -44,6 +57,37 @@ function mapPlaquinha(r: Record<string, unknown>): PlaquinhaItem {
     ...(r as unknown as PlaquinhaItem),
     valor_venda: r.valor_venda === null || r.valor_venda === undefined ? null : Number(r.valor_venda),
     total_leituras: Number(r.total_leituras ?? 0),
+    // Colunas da migração 003: ausentes (undefined) num banco ainda sem ela.
+    lote_id: (r.lote_id as string | null | undefined) ?? null,
+    lote_codigo: (r.lote_codigo as string | null | undefined) ?? null,
+    arte: (r.arte as string | null | undefined) ?? null,
+    nfc_gravado_em: (r.nfc_gravado_em as string | null | undefined) ?? null,
+    nfc_metodo: (r.nfc_metodo as NfcMetodo | null | undefined) ?? null,
+    nfc_verificado: r.nfc_verificado === true,
+  };
+}
+
+function mapLote(r: Record<string, unknown>): Lote {
+  const n = (v: unknown) => Number(v ?? 0);
+  return {
+    id: r.id as string,
+    codigo: r.codigo as string,
+    quantidade: n(r.quantidade),
+    distribuicao: (Array.isArray(r.distribuicao) ? r.distribuicao : []).map((d: { arte: string; quantidade: number }) => ({
+      arte: String(d.arte),
+      quantidade: n(d.quantidade),
+    })),
+    formato_cm: n(r.formato_cm),
+    status: r.status as LoteStatus,
+    observacoes: (r.observacoes as string | null) ?? null,
+    criado_em: r.criado_em as string,
+    unidades: n(r.unidades),
+    codigos_distintos: n(r.codigos_distintos),
+    nfc_gravadas: n(r.nfc_gravadas),
+    vinculadas: n(r.vinculadas),
+    ativas: n(r.ativas),
+    exportacoes: n(r.exportacoes),
+    ultima_exportacao: (r.ultima_exportacao as string | null) ?? null,
   };
 }
 
@@ -207,6 +251,111 @@ export class SupabaseRepo implements Repo {
   async excluirPlaquinha(id: string) {
     const { error } = await this.db.from('plaquinhas').delete().eq('id', id);
     if (error) falha(error, 'excluir plaquinha');
+  }
+
+  async configurar(id: string, c: Configuracao) {
+    const { data, error } = await this.db.rpc('configurar_plaquinha', {
+      p_id: id,
+      p_cliente_id: c.clienteId,
+      p_novo_cliente: c.novoCliente,
+      p_destino_tipo: c.destino.tipo,
+      p_destino_valor: c.destino.valor,
+      p_destino_url: c.destino.url,
+    });
+    if (error) falha(error, 'configurar plaquinha');
+    return { clienteId: String(data) };
+  }
+
+  async registrarNfc(id: string, metodo: NfcMetodo | null, verificado: boolean) {
+    const { error } = await this.db
+      .from('plaquinhas')
+      .update(
+        metodo
+          ? { nfc_gravado_em: new Date().toISOString(), nfc_metodo: metodo, nfc_verificado: verificado }
+          : { nfc_gravado_em: null, nfc_metodo: null, nfc_verificado: false },
+      )
+      .eq('id', id);
+    if (error) falha(error, 'registrar gravação NFC');
+  }
+
+  async criarLote(d: NovoLote) {
+    const { data, error } = await this.db.rpc('criar_lote', {
+      p_quantidade: d.quantidade,
+      p_distribuicao: d.distribuicao,
+      p_chave: d.chave,
+      p_site_url: d.siteUrl,
+      p_formato_cm: d.formatoCm,
+      p_observacoes: d.observacoes,
+    });
+    if (error) falha(error, 'criar lote');
+    const lote = await this.obterLote(String(data));
+    if (!lote) throw new Error('Erro ao carregar o lote criado. Tente novamente.');
+    return lote;
+  }
+
+  async listarLotes() {
+    const { data, error } = await this.db.from('vw_lotes').select('*').order('criado_em', { ascending: false }).limit(200);
+    if (error) falha(error, 'listar lotes');
+    return (data ?? []).map(mapLote);
+  }
+
+  async obterLote(id: string) {
+    const { data, error } = await this.db.from('vw_lotes').select('*').eq('id', id).maybeSingle();
+    if (error) falha(error, 'carregar lote');
+    return data ? mapLote(data) : null;
+  }
+
+  async plaquinhasDoLote(id: string) {
+    // Em páginas: o PostgREST limita cada resposta (padrão 1000 linhas).
+    const out: PlaquinhaItem[] = [];
+    for (let de = 0; ; de += 500) {
+      const { data, error } = await this.db
+        .from('vw_plaquinhas')
+        .select('*')
+        .eq('lote_id', id)
+        .order('codigo')
+        .order('id')
+        .range(de, de + 499);
+      if (error) falha(error, 'carregar unidades do lote');
+      out.push(...(data ?? []).map(mapPlaquinha));
+      if ((data ?? []).length < 500) break;
+    }
+    return out.sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }));
+  }
+
+  async alterarStatusLote(id: string, status: LoteStatus) {
+    const { error } = await this.db.from('lotes').update({ status }).eq('id', id);
+    if (error) falha(error, 'alterar status do lote');
+  }
+
+  async registrarExportacao(loteId: string, e: NovaExportacao) {
+    const { error } = await this.db.from('lote_exportacoes').insert({ lote_id: loteId, ...e });
+    if (error) falha(error, 'registrar exportação');
+    // Só avança o status; não rebaixa um lote já enviado ou recebido.
+    const { error: e2 } = await this.db.from('lotes').update({ status: 'exportado' }).eq('id', loteId).eq('status', 'gerado');
+    if (e2) falha(e2, 'atualizar status do lote');
+  }
+
+  async listarExportacoes(loteId: string): Promise<Exportacao[]> {
+    const { data, error } = await this.db
+      .from('lote_exportacoes')
+      .select('id, arquivo_nome, sha256, unidades, paginas, layout, cartao_cm, aprovado, criado_em')
+      .eq('lote_id', loteId)
+      .order('criado_em', { ascending: false })
+      .limit(100);
+    if (error) falha(error, 'carregar exportações');
+    return (data ?? []).map((e) => ({ ...e, id: String(e.id), cartao_cm: Number(e.cartao_cm) })) as Exportacao[];
+  }
+
+  async registrarNfcLote(loteId: string, metodo: NfcMetodo) {
+    const { data, error } = await this.db
+      .from('plaquinhas')
+      .update({ nfc_gravado_em: new Date().toISOString(), nfc_metodo: metodo, nfc_verificado: false })
+      .eq('lote_id', loteId)
+      .is('nfc_gravado_em', null)
+      .select('id');
+    if (error) falha(error, 'registrar gravação NFC do lote');
+    return (data ?? []).length;
   }
 
   async listarEventos(id: string): Promise<Evento[]> {

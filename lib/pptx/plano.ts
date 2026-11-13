@@ -1,6 +1,9 @@
 /**
  * Constantes e cálculo do plano de produção. Sem dependências pesadas:
  * pode ser usado no navegador (prévia na tela) e no servidor.
+ *
+ * REGRA CENTRAL: o plano é feito em UNIDADES. Cada unidade é uma plaquinha
+ * física com seu próprio código. Uma arte nunca "multiplica" uma plaquinha.
  */
 
 export const ARTES = [
@@ -19,7 +22,29 @@ export function isArteId(v: unknown): v is ArteId {
   return typeof v === 'string' && (ARTE_IDS as string[]).includes(v);
 }
 
-/** Medidas físicas de produção (cm). */
+export function nomeDaArte(id: string | null | undefined): string {
+  return ARTES.find((a) => a.id === id)?.nome ?? (id || '—');
+}
+
+/**
+ * Padrão físico que a operação quer imprimir. A arte nova de 10 × 10 cm ainda
+ * não foi integrada: enquanto LAYOUT.cartaoCm for diferente deste valor, nenhum
+ * arquivo sai como "aprovado para impressão".
+ */
+export const FORMATO_ALVO_CM = 10;
+
+/**
+ * Modelo de arte carregado em modelo.generated.ts.
+ * PENDÊNCIA: trocar pelo PowerPoint de referência 10 × 10 cm quando ele for
+ * fornecido (ver docs/IMPRESSAO.md, "Integrar o modelo 10 × 10").
+ */
+export const LAYOUT = {
+  id: 'v1-12cm',
+  descricao: 'Modelo anterior (12 × 12 cm)',
+  origem: 'assets/pptx/referencia-producao.pptx',
+} as const;
+
+/** Medidas físicas de produção (cm) do modelo carregado. */
 export const MEDIDAS = {
   cartaoCm: 12,
   qrCm: 3,
@@ -30,23 +55,90 @@ export const MEDIDAS = {
 } as const;
 
 export const POR_SLIDE = MEDIDAS.colunas * MEDIDAS.linhas;
-export const LIMITE_PLAQUINHAS = 400;
+
+/** O modelo carregado está no padrão físico que a operação quer imprimir? */
+export const LAYOUT_NO_FORMATO_ALVO: boolean = (MEDIDAS.cartaoCm as number) === FORMATO_ALVO_CM;
+
+/** Máximo de unidades por lote / por arquivo. */
+export const LIMITE_UNIDADES = 600;
+
+export interface Distribuicao {
+  arte: string;
+  quantidade: number;
+}
 
 export interface PlanoProducao {
-  plaquinhas: number;
-  artes: number;
+  /** Total de unidades físicas = total de códigos = total de QR Codes. */
   unidades: number;
-  slidesPorArte: number;
+  porArte: { arte: string; quantidade: number; slides: number }[];
   slides: number;
 }
 
-export function planejar(qtdPlaquinhas: number, qtdArtes: number): PlanoProducao {
-  const slidesPorArte = qtdPlaquinhas > 0 ? Math.ceil(qtdPlaquinhas / POR_SLIDE) : 0;
+/** Cada slide tem uma única arte (facilita separar e conferir na gráfica). */
+export function planejar(distribuicao: Distribuicao[]): PlanoProducao {
+  const porArte = distribuicao
+    .filter((d) => d.quantidade > 0)
+    .map((d) => ({ arte: d.arte, quantidade: d.quantidade, slides: Math.ceil(d.quantidade / POR_SLIDE) }));
   return {
-    plaquinhas: qtdPlaquinhas,
-    artes: qtdArtes,
-    unidades: qtdPlaquinhas * qtdArtes,
-    slidesPorArte,
-    slides: slidesPorArte * qtdArtes,
+    unidades: porArte.reduce((a, d) => a + d.quantidade, 0),
+    porArte,
+    slides: porArte.reduce((a, d) => a + d.slides, 0),
   };
+}
+
+export interface ResultadoDistribuicao {
+  ok: boolean;
+  soma: number;
+  erros: string[];
+  /** Só as artes com quantidade > 0, na ordem padrão. */
+  limpa: Distribuicao[];
+}
+
+/** Valida a distribuição digitada: artes conhecidas, inteiros ≥ 0, sem repetição e soma = total. */
+export function validarDistribuicao(total: number, distribuicao: Distribuicao[]): ResultadoDistribuicao {
+  const erros: string[] = [];
+  const vistos = new Set<string>();
+  let soma = 0;
+  for (const d of distribuicao) {
+    if (!isArteId(d.arte)) erros.push(`Arte desconhecida: ${d.arte}.`);
+    else if (vistos.has(d.arte)) erros.push(`A arte ${nomeDaArte(d.arte)} aparece mais de uma vez.`);
+    vistos.add(d.arte);
+    if (!Number.isInteger(d.quantidade) || d.quantidade < 0) erros.push(`Quantidade inválida para ${nomeDaArte(d.arte)}.`);
+    else soma += d.quantidade;
+  }
+  if (!Number.isInteger(total) || total < 1) erros.push('Informe a quantidade total do lote.');
+  else if (total > LIMITE_UNIDADES) erros.push(`Máximo de ${LIMITE_UNIDADES} unidades por lote. Para mais, crie outro lote.`);
+  if (!erros.length && soma !== total) {
+    const dif = total - soma;
+    erros.push(
+      dif > 0
+        ? `Faltam ${dif} unidade(s): as artes somam ${soma} e o lote tem ${total}.`
+        : `Sobram ${-dif} unidade(s): as artes somam ${soma} e o lote tem ${total}.`,
+    );
+  }
+  const limpa = ARTE_IDS.map((arte) => ({ arte, quantidade: distribuicao.find((d) => d.arte === arte)?.quantidade ?? 0 })).filter(
+    (d) => d.quantidade > 0,
+  );
+  return { ok: erros.length === 0, soma, erros, limpa };
+}
+
+/** Divide o total igualmente entre as artes; o resto vai para as primeiras. */
+export function distribuirIgualmente(total: number, artes: string[] = ARTE_IDS): Distribuicao[] {
+  if (!artes.length || total < 0) return [];
+  const base = Math.floor(total / artes.length);
+  const resto = total % artes.length;
+  return artes.map((arte, i) => ({ arte, quantidade: base + (i < resto ? 1 : 0) }));
+}
+
+/**
+ * Atribui uma arte a cada item, na ordem recebida, sem repetir nem descartar itens.
+ * Lança erro se a soma da distribuição for diferente da quantidade de itens.
+ */
+export function atribuirArtes<T>(itens: T[], distribuicao: Distribuicao[]): (T & { arte: string })[] {
+  const soma = distribuicao.reduce((a, d) => a + d.quantidade, 0);
+  if (soma !== itens.length) throw new Error(`Distribuição soma ${soma}, mas há ${itens.length} plaquinha(s).`);
+  const out: (T & { arte: string })[] = [];
+  let i = 0;
+  for (const d of distribuicao) for (let k = 0; k < d.quantidade; k++) out.push({ ...itens[i++], arte: d.arte });
+  return out;
 }

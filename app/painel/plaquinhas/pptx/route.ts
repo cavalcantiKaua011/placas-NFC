@@ -1,25 +1,27 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { obterSessao } from '@/lib/auth';
-import { getSiteUrl, siteUrlConfigurada, urlPublica } from '@/lib/site';
-import { STATUS_LIST, type PlaquinhaItem, type Status } from '@/lib/types';
-import { ErroGeracao, gerarPptx, isArteId, LIMITE_PLAQUINHAS, planejar, type ArteId } from '@/lib/pptx/gerar';
-import { qrPng } from '@/lib/pptx/qr-png';
+import { getSiteUrl, siteUrlConfigurada } from '@/lib/site';
+import { ErroDeNegocio } from '@/lib/data/repo';
+import { ErroGeracao } from '@/lib/pptx/gerar';
+import { exportarAvulsas, exportarLote, type ArquivoImpressao } from '@/lib/pptx/exportar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 interface Pedido {
+  loteId?: unknown;
   ids?: unknown;
-  filtro?: { busca?: unknown; status?: unknown };
-  artes?: unknown;
+  distribuicao?: unknown;
 }
 
 const erro = (status: number, mensagem: string) => NextResponse.json({ error: mensagem }, { status });
 
 /**
- * Gera o PowerPoint de produção. Somente leitura: não cria códigos, não altera
- * plaquinhas nem destinos. Restrito ao administrador (mesma verificação do painel).
+ * Gera o PowerPoint de produção. Não cria códigos nem altera plaquinhas ou destinos:
+ * - { loteId }: arquivo do lote (sempre as mesmas unidades; a exportação fica registrada);
+ * - { ids, distribuicao }: reimpressão avulsa, cada plaquinha uma única vez.
+ * O arquivo só é devolvido depois de conferido (lib/pptx/verificar.ts).
  */
 export async function POST(request: NextRequest) {
   // Mesma origem (defesa extra além do cookie SameSite)
@@ -44,64 +46,33 @@ export async function POST(request: NextRequest) {
     return erro(400, 'Pedido inválido.');
   }
 
-  const artes = Array.isArray(pedido.artes) ? pedido.artes.filter(isArteId) : [];
-  if (!artes.length) return erro(400, 'Selecione pelo menos uma arte.');
-
-  // Plaquinhas: por ids selecionados ou por todas do filtro atual
-  let plaquinhas: PlaquinhaItem[];
+  const base = getSiteUrl();
+  let arquivo: ArquivoImpressao;
   try {
-    if (Array.isArray(pedido.ids)) {
+    if (typeof pedido.loteId === 'string' && /^[\w-]{1,64}$/.test(pedido.loteId)) {
+      arquivo = await exportarLote(repo, pedido.loteId, base, demo);
+    } else if (Array.isArray(pedido.ids)) {
       const ids = pedido.ids.filter((v): v is string => typeof v === 'string' && /^[\w-]{1,64}$/.test(v));
-      if (!ids.length) return erro(400, 'Selecione pelo menos uma plaquinha.');
-      if (ids.length > LIMITE_PLAQUINHAS) return erro(400, `Máximo de ${LIMITE_PLAQUINHAS} plaquinhas por arquivo.`);
-      plaquinhas = await repo.obterPorIds(ids);
-      if (plaquinhas.length !== new Set(ids).size) return erro(400, 'Algumas plaquinhas selecionadas não existem mais. Atualize a página.');
-    } else if (pedido.filtro) {
-      const busca = typeof pedido.filtro.busca === 'string' ? pedido.filtro.busca.slice(0, 60) : '';
-      const st = pedido.filtro.status;
-      const status = typeof st === 'string' && (STATUS_LIST as string[]).includes(st) ? (st as Status) : '';
-      const { itens, total } = await repo.listarPlaquinhas({ busca, status, pagina: 1, porPagina: LIMITE_PLAQUINHAS });
-      if (total > LIMITE_PLAQUINHAS) return erro(400, `O filtro tem ${total} plaquinhas. Máximo de ${LIMITE_PLAQUINHAS} por arquivo.`);
-      plaquinhas = itens.sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }));
+      const distribuicao = (Array.isArray(pedido.distribuicao) ? pedido.distribuicao : []).map((d) => ({
+        arte: String((d as { arte?: unknown })?.arte ?? ''),
+        quantidade: Number((d as { quantidade?: unknown })?.quantidade),
+      }));
+      arquivo = await exportarAvulsas(repo, ids, distribuicao, base, demo);
     } else {
-      return erro(400, 'Selecione as plaquinhas.');
+      return erro(400, 'Informe o lote ou as plaquinhas.');
     }
   } catch (e) {
-    console.error('[pptx] consulta', e);
-    return erro(500, 'Não foi possível carregar as plaquinhas.');
-  }
-  if (!plaquinhas.length) return erro(400, 'Nenhuma plaquinha encontrada.');
-
-  // QR = URL permanente do código PÚBLICO já existente (nada é criado ou alterado)
-  const base = getSiteUrl();
-  const itens = plaquinhas.map((p) => ({ codigo: p.codigo_publico, url: urlPublica(base, p.codigo_publico) }));
-
-  try {
-    const bytes = await gerarPptx({
-      itens,
-      artes: artes as ArteId[],
-      qrPng,
-      titulo: `Plaquinhas para impressão — ${itens.length} código(s)`,
-    });
-    const plano = planejar(itens.length, artes.length);
-    const carimbo = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
-      .format(new Date())
-      .replace(/[^0-9]/g, '')
-      .slice(0, 12);
-    const nome = `plaquinhas-${carimbo}${demo ? '-DEMONSTRACAO' : ''}.pptx`;
-    return new NextResponse(Buffer.from(bytes), {
-      headers: {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'Content-Disposition': `attachment; filename="${nome}"`,
-        'Cache-Control': 'no-store',
-        'X-Plaquinhas': String(plano.plaquinhas),
-        'X-Slides': String(plano.slides),
-        'X-Unidades': String(plano.unidades),
-      },
-    });
-  } catch (e) {
-    if (e instanceof ErroGeracao) return erro(400, e.message);
+    if (e instanceof ErroGeracao || e instanceof ErroDeNegocio) return erro(400, e.message);
     console.error('[pptx] geração', e);
-    return erro(500, 'Falha ao gerar o PowerPoint.');
+    return erro(500, 'Falha ao gerar o PowerPoint. Nenhum código novo foi emitido; tente exportar de novo.');
   }
+
+  return new NextResponse(Buffer.from(arquivo.bytes), {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'Content-Disposition': `attachment; filename="${arquivo.nome}"`,
+      'Cache-Control': 'no-store',
+      'X-Conferencia': encodeURIComponent(JSON.stringify(arquivo.conferencia)),
+    },
+  });
 }

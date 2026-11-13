@@ -1,8 +1,14 @@
 import 'server-only';
 import { gerarCodigoPublico } from '@/lib/codigo';
 import { STATUS_LABEL, TZ } from '@/lib/format';
-import type { Acesso, Cliente, ClienteDados, DestinoTipo, Evento, PlaquinhaDetalhe, PlaquinhaItem, Stats, Status } from '@/lib/types';
-import { ErroDeNegocio, type DestinoDados, type FiltroAcessos, type FiltroPlaquinhas, type Repo } from './repo';
+import type {
+  Acesso, Cliente, ClienteDados, DestinoTipo, Evento, Exportacao, ItemDistribuicao, Lote, LoteStatus, NfcMetodo, PlaquinhaDetalhe,
+  PlaquinhaItem, Stats, Status,
+} from '@/lib/types';
+import {
+  ErroDeNegocio, type Configuracao, type DestinoDados, type FiltroAcessos, type FiltroPlaquinhas, type NovaExportacao, type NovoLote,
+  type Repo,
+} from './repo';
 
 /**
  * Repositório de DEMONSTRAÇÃO: dados fictícios em memória do servidor.
@@ -21,6 +27,22 @@ interface PlaqRow {
   total_leituras: number;
   ultimo_acesso: string | null;
   data_criacao: string;
+  lote_id: string | null;
+  arte: string | null;
+  nfc_gravado_em: string | null;
+  nfc_metodo: NfcMetodo | null;
+  nfc_verificado: boolean;
+}
+interface LoteRow {
+  id: string;
+  codigo: string;
+  quantidade: number;
+  distribuicao: ItemDistribuicao[];
+  formato_cm: number;
+  status: LoteStatus;
+  chave: string;
+  observacoes: string | null;
+  criado_em: string;
 }
 interface CfgRow {
   destino_tipo: DestinoTipo;
@@ -50,6 +72,10 @@ interface DemoDB {
   config: Map<string, CfgRow>;
   acessos: AcessoRow[];
   eventos: EventoRow[];
+  lotes: LoteRow[];
+  exportacoes: (Exportacao & { lote_id: string })[];
+  /** Todo código já emitido, mesmo de plaquinha excluída: nunca é reaproveitado. */
+  emitidos: Set<string>;
 }
 
 const DIA = 86_400_000;
@@ -66,7 +92,7 @@ function prng(seed: number) {
 function seed(): DemoDB {
   const rnd = prng(42);
   const agora = Date.now();
-  const db: DemoDB = { seq: 0, idSeq: 1, plaquinhas: [], clientes: [], config: new Map(), acessos: [], eventos: [] };
+  const db: DemoDB = { seq: 0, idSeq: 1, plaquinhas: [], clientes: [], config: new Map(), acessos: [], eventos: [], lotes: [], exportacoes: [], emitidos: new Set() };
   const uid = () => `demo-${(db.idSeq++).toString(36).padStart(4, '0')}`;
 
   const clientes: [string, string, string, string | null][] = [
@@ -118,8 +144,14 @@ function seed(): DemoDB {
       total_leituras: 0,
       ultimo_acesso: null,
       data_criacao: criada,
+      lote_id: null,
+      arte: null,
+      nfc_gravado_em: null,
+      nfc_metodo: null,
+      nfc_verificado: false,
     };
     db.plaquinhas.push(row);
+    db.emitidos.add(row.codigo_publico);
     db.eventos.push({ id: String(db.idSeq++), plaque_id: row.id, tipo: 'criada', descricao: 'Plaquinha criada', criado_em: criada });
     if (p.cliente !== undefined) {
       const [tipo, valor, url] = destinos[p.cliente];
@@ -188,6 +220,7 @@ export class DemoRepo implements Repo {
     const cfg = this.db.config.get(p.id);
     return {
       ...p,
+      lote_codigo: p.lote_id ? this.db.lotes.find((l) => l.id === p.lote_id)?.codigo ?? null : null,
       nome_empresa: c?.nome_empresa ?? null,
       responsavel: c?.responsavel ?? null,
       whatsapp: c?.whatsapp ?? null,
@@ -277,12 +310,30 @@ export class DemoRepo implements Repo {
     return p ? this.detalhe(p) : null;
   }
 
-  private nova(codigoPublico?: string): PlaqRow {
+  /** Sorteia um código que nunca foi emitido. */
+  private codigoInedito(): string {
+    for (let i = 0; i < 20; i++) {
+      const c = gerarCodigoPublico();
+      if (!this.db.emitidos.has(c)) return c;
+    }
+    throw new Error('Não foi possível gerar um código inédito.');
+  }
+
+  private nova(codigoPublico?: string, extra: Partial<PlaqRow> = {}): PlaqRow {
+    const cod = codigoPublico ?? this.codigoInedito();
+    if (this.db.emitidos.has(cod)) throw new ErroDeNegocio(`O código ${cod} já foi emitido e não pode ser reutilizado.`);
+    this.db.emitidos.add(cod);
     this.db.seq++;
     const p: PlaqRow = {
       id: `demo-${(this.db.idSeq++).toString(36).padStart(4, '0')}`,
       codigo: `NFC-${String(this.db.seq).padStart(4, '0')}`,
-      codigo_publico: codigoPublico ?? gerarCodigoPublico(),
+      codigo_publico: cod,
+      lote_id: null,
+      arte: null,
+      nfc_gravado_em: null,
+      nfc_metodo: null,
+      nfc_verificado: false,
+      ...extra,
       status: 'aguardando',
       cliente_id: null,
       data_venda: null,
@@ -296,12 +347,12 @@ export class DemoRepo implements Repo {
     return p;
   }
 
-  async criarPlaquinhas(quantidade: number) {
+  async criarPlaquinhas(quantidade: number, _siteUrl?: string) {
     return Array.from({ length: quantidade }, () => this.item(this.nova()));
   }
 
-  async importarCodigos(codigos: string[]) {
-    const existentes = codigos.filter((c) => this.db.plaquinhas.some((p) => p.codigo_publico === c));
+  async importarCodigos(codigos: string[], _siteUrl?: string) {
+    const existentes = codigos.filter((c) => this.db.emitidos.has(c));
     const criadas = codigos.filter((c) => !existentes.includes(c));
     criadas.forEach((c) => this.nova(c));
     return { criadas, existentes };
@@ -336,8 +387,115 @@ export class DemoRepo implements Repo {
     p.status = status;
   }
 
-  async excluirPlaquinha(id: string) {
+  async configurar(id: string, c: Configuracao) {
     this.exigir(id);
+    // Valida tudo antes de alterar qualquer coisa (equivalente à transação do banco).
+    if (!c.destino.url.startsWith('https://')) throw new ErroDeNegocio('Dados inválidos.');
+    if (c.clienteId && !this.db.clientes.some((x) => x.id === c.clienteId)) throw new ErroDeNegocio('Cliente não encontrado.');
+    if (!c.clienteId && !c.novoCliente) throw new ErroDeNegocio('Informe o cliente.');
+    const clienteId = c.clienteId ?? (await this.criarCliente(c.novoCliente!)).id;
+    await this.salvarDestino(id, c.destino);
+    await this.vincularCliente(id, clienteId);
+    await this.alterarStatus(id, 'ativa');
+    return { clienteId };
+  }
+
+  async registrarNfc(id: string, metodo: NfcMetodo | null, verificado: boolean) {
+    const p = this.exigir(id);
+    p.nfc_gravado_em = metodo ? new Date().toISOString() : null;
+    p.nfc_metodo = metodo;
+    p.nfc_verificado = metodo ? verificado : false;
+    const rotulo = { web_nfc: 'pelo navegador', app_externo: 'por aplicativo, confirmação manual', fornecedor: 'pelo fornecedor, confirmação manual' };
+    this.evento(id, 'nfc', metodo ? `NFC gravado (${rotulo[metodo]}${verificado ? ', conferido por leitura' : ''})` : 'NFC voltou para pendente de gravação');
+  }
+
+  private lote(l: LoteRow): Lote {
+    const us = this.db.plaquinhas.filter((p) => p.lote_id === l.id);
+    const exps = this.db.exportacoes.filter((e) => e.lote_id === l.id);
+    return {
+      id: l.id,
+      codigo: l.codigo,
+      quantidade: l.quantidade,
+      distribuicao: l.distribuicao,
+      formato_cm: l.formato_cm,
+      status: l.status,
+      observacoes: l.observacoes,
+      criado_em: l.criado_em,
+      unidades: us.length,
+      codigos_distintos: new Set(us.map((p) => p.codigo_publico)).size,
+      nfc_gravadas: us.filter((p) => p.nfc_gravado_em).length,
+      vinculadas: us.filter((p) => p.cliente_id).length,
+      ativas: us.filter((p) => p.status === 'ativa').length,
+      exportacoes: exps.length,
+      ultima_exportacao: exps.length ? exps[exps.length - 1].criado_em : null,
+    };
+  }
+
+  async criarLote(d: NovoLote) {
+    const existente = this.db.lotes.find((l) => l.chave === d.chave);
+    if (existente) return this.lote(existente);
+    const soma = d.distribuicao.reduce((a, x) => a + x.quantidade, 0);
+    if (!Number.isInteger(d.quantidade) || d.quantidade < 1 || d.quantidade > 1000) throw new ErroDeNegocio('Quantidade do lote deve ser de 1 a 1000.');
+    if (soma !== d.quantidade) throw new ErroDeNegocio(`A soma das artes (${soma}) é diferente do total do lote (${d.quantidade}).`);
+    if (new Set(d.distribuicao.map((x) => x.arte)).size !== d.distribuicao.length) throw new ErroDeNegocio('A mesma arte aparece mais de uma vez na distribuição.');
+    const l: LoteRow = {
+      id: `lote-${(this.db.idSeq++).toString(36).padStart(4, '0')}`,
+      codigo: `LOTE-${String(this.db.lotes.length + 1).padStart(4, '0')}`,
+      quantidade: d.quantidade,
+      distribuicao: d.distribuicao.map((x) => ({ ...x })),
+      formato_cm: d.formatoCm,
+      status: 'gerado',
+      chave: d.chave,
+      observacoes: d.observacoes,
+      criado_em: new Date().toISOString(),
+    };
+    this.db.lotes.push(l);
+    for (const x of d.distribuicao) for (let i = 0; i < x.quantidade; i++) this.nova(undefined, { lote_id: l.id, arte: x.arte });
+    return this.lote(l);
+  }
+
+  async listarLotes() {
+    return [...this.db.lotes].reverse().map((l) => this.lote(l));
+  }
+
+  async obterLote(id: string) {
+    const l = this.db.lotes.find((x) => x.id === id);
+    return l ? this.lote(l) : null;
+  }
+
+  async plaquinhasDoLote(id: string) {
+    return this.db.plaquinhas.filter((p) => p.lote_id === id).map((p) => this.item(p));
+  }
+
+  async alterarStatusLote(id: string, status: LoteStatus) {
+    const l = this.db.lotes.find((x) => x.id === id);
+    if (!l) throw new ErroDeNegocio('Lote não encontrado.');
+    l.status = status;
+  }
+
+  async registrarExportacao(loteId: string, e: NovaExportacao) {
+    const l = this.db.lotes.find((x) => x.id === loteId);
+    if (!l) throw new ErroDeNegocio('Lote não encontrado.');
+    this.db.exportacoes.push({ ...e, id: String(this.db.idSeq++), lote_id: loteId, criado_em: new Date().toISOString() });
+    if (l.status === 'gerado') l.status = 'exportado';
+  }
+
+  async listarExportacoes(loteId: string) {
+    return this.db.exportacoes
+      .filter((e) => e.lote_id === loteId)
+      .reverse()
+      .map(({ lote_id: _l, ...e }) => e);
+  }
+
+  async registrarNfcLote(loteId: string, metodo: NfcMetodo) {
+    const pendentes = this.db.plaquinhas.filter((p) => p.lote_id === loteId && !p.nfc_gravado_em);
+    for (const p of pendentes) await this.registrarNfc(p.id, metodo, false);
+    return pendentes.length;
+  }
+
+  async excluirPlaquinha(id: string) {
+    const alvo = this.exigir(id);
+    if (alvo.lote_id) throw new ErroDeNegocio('Plaquinha de lote de produção não pode ser excluída. Use "Desativar".');
     this.db.plaquinhas = this.db.plaquinhas.filter((p) => p.id !== id);
     this.db.config.delete(id);
     this.db.acessos = this.db.acessos.filter((a) => a.plaque_id !== id);

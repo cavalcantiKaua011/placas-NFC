@@ -1,232 +1,94 @@
 'use client';
 
-import Image from 'next/image';
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Loader2, Presentation } from 'lucide-react';
+import { AlertTriangle, Presentation } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
-import { ARTES, ARTE_IDS, LIMITE_PLAQUINHAS, MEDIDAS, POR_SLIDE, planejar, type ArteId } from '@/lib/pptx/plano';
+import { LIMITE_UNIDADES, distribuirIgualmente, planejar, validarDistribuicao, type Distribuicao } from '@/lib/pptx/plano';
 import { formatNumber } from '@/lib/format';
+import { DistribuicaoArtes } from './DistribuicaoArtes';
+import { ExportarPptx } from './ExportarPptx';
 
-type Origem = 'selecionadas' | 'filtro';
-type Modo = 'todas' | 'escolher';
-
+/**
+ * Reimpressão avulsa das plaquinhas marcadas na lista. Cada plaquinha entra UMA vez no
+ * arquivo. Para produzir estoque novo, o caminho é "Lotes de produção".
+ */
 export function GerarPptxDialog({
   open,
   onClose,
   selecionadas,
-  totalFiltro,
-  filtro,
-  origemInicial,
-  demo,
+  comArteDeLote,
 }: {
   open: boolean;
   onClose: () => void;
   selecionadas: string[];
-  totalFiltro: number;
-  filtro: { busca: string; status: string };
-  origemInicial: Origem;
-  demo: boolean;
+  /** Quantas das selecionadas já têm arte definida pelo lote (essas mantêm a arte). */
+  comArteDeLote: number;
 }) {
-  const [origem, setOrigem] = useState<Origem>(origemInicial);
-  const [modo, setModo] = useState<Modo>('todas');
-  const [escolhidas, setEscolhidas] = useState<ArteId[]>(['google_azul']);
-  const [estado, setEstado] = useState<'pronto' | 'gerando' | 'ok' | 'erro'>('pronto');
-  const [mensagem, setMensagem] = useState('');
-
-  const qtdPlaquinhas = origem === 'selecionadas' ? selecionadas.length : totalFiltro;
-  const artes = modo === 'todas' ? ARTE_IDS : ARTE_IDS.filter((a) => escolhidas.includes(a));
-  const plano = planejar(qtdPlaquinhas, artes.length);
-  const acimaDoLimite = qtdPlaquinhas > LIMITE_PLAQUINHAS;
-  const podeGerar = qtdPlaquinhas > 0 && artes.length > 0 && !acimaDoLimite && estado !== 'gerando';
-
-  function alternar(id: ArteId) {
-    setEscolhidas((atual) => (atual.includes(id) ? atual.filter((a) => a !== id) : [...atual, id]));
-  }
-
-  async function gerar() {
-    setEstado('gerando');
-    setMensagem('');
-    try {
-      const corpo = origem === 'selecionadas' ? { ids: selecionadas, artes } : { filtro, artes };
-      const res = await fetch('/painel/plaquinhas/pptx', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(corpo),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => null);
-        throw new Error(j?.error ?? `Falha ao gerar (erro ${res.status}).`);
-      }
-      const blob = await res.blob();
-      const nome = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'plaquinhas.pptx';
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = href;
-      a.download = nome;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 5000);
-      setEstado('ok');
-      setMensagem(`${nome} — ${res.headers.get('X-Slides') ?? plano.slides} slide(s), ${res.headers.get('X-Unidades') ?? plano.unidades} unidade(s).`);
-    } catch (e) {
-      setEstado('erro');
-      setMensagem(e instanceof Error ? e.message : 'Falha ao gerar o PowerPoint.');
-    }
-  }
+  const livres = selecionadas.length - comArteDeLote;
+  const [dist, setDist] = useState<Distribuicao[]>(() => distribuirIgualmente(livres, ['google_azul']));
+  const v = validarDistribuicao(Math.max(livres, 1), livres ? dist : [{ arte: 'google_azul', quantidade: 1 }]);
+  const plano = planejar(v.limpa);
+  const acimaDoLimite = selecionadas.length > LIMITE_UNIDADES;
 
   return (
     <Dialog
       open={open}
-      onClose={() => estado !== 'gerando' && onClose()}
-      title="Gerar PowerPoint para impressão"
-      description={`Usa as artes originais de produção: cartão de ${MEDIDAS.cartaoCm} × ${MEDIDAS.cartaoCm} cm, QR Code de ${MEDIDAS.qrCm} × ${MEDIDAS.qrCm} cm, ${POR_SLIDE} unidades por slide (${MEDIDAS.colunas} × ${MEDIDAS.linhas}).`}
+      onClose={onClose}
+      title="Reimprimir plaquinhas selecionadas"
+      description="Cada plaquinha entra uma única vez no arquivo, com o seu próprio QR Code."
       size="lg"
     >
       <div className="space-y-5">
-        <fieldset>
-          <legend className="label">Plaquinhas</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                ['selecionadas', `Selecionadas (${selecionadas.length})`, 'As que você marcou na lista'],
-                ['filtro', `Todas do filtro atual (${formatNumber(totalFiltro)})`, 'Respeita a busca e o status escolhidos'],
-              ] as const
-            ).map(([v, titulo, desc]) => (
-              <label
-                key={v}
-                className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${
-                  origem === v ? 'border-accent/60 bg-accent-soft' : 'border-line bg-bg hover:border-zinc-600'
-                } ${v === 'selecionadas' && !selecionadas.length ? 'cursor-not-allowed opacity-50' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="origem"
-                  className="mt-0.5 accent-green-500"
-                  checked={origem === v}
-                  disabled={v === 'selecionadas' && !selecionadas.length}
-                  onChange={() => setOrigem(v)}
-                />
-                <span>
-                  <span className="block font-medium text-zinc-100">{titulo}</span>
-                  <span className="block text-xs text-muted">{desc}</span>
-                </span>
-              </label>
-            ))}
+        <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            Estas {formatNumber(selecionadas.length)} plaquinhas já existem. Se alguma já foi impressa, imprimir de novo cria{' '}
+            <strong>duas placas físicas com o mesmo código</strong>. Use só para repor uma placa danificada ou perdida.
+          </span>
+        </p>
+
+        {livres > 0 && <DistribuicaoArtes total={livres} valor={dist} onChange={setDist} />}
+        {comArteDeLote > 0 && (
+          <p className="text-xs text-muted">
+            {formatNumber(comArteDeLote)} da seleção pertence(m) a lotes e mantêm a arte definida no lote.
+          </p>
+        )}
+
+        <dl className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-bg p-3 text-sm">
+          <div>
+            <dt className="text-xs text-muted">Unidades no arquivo</dt>
+            <dd className="text-xl font-semibold tabular-nums text-zinc-50">{formatNumber(selecionadas.length)}</dd>
           </div>
-        </fieldset>
-
-        <fieldset>
-          <legend className="label">Artes</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                ['todas', 'Todas as artes', 'Cada plaquinha nas 6 variações (mesmo QR em todas)'],
-                ['escolher', 'Escolher artes', 'Uma ou mais variações específicas'],
-              ] as const
-            ).map(([v, titulo, desc]) => (
-              <label
-                key={v}
-                className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${
-                  modo === v ? 'border-accent/60 bg-accent-soft' : 'border-line bg-bg hover:border-zinc-600'
-                }`}
-              >
-                <input type="radio" name="modo" className="mt-0.5 accent-green-500" checked={modo === v} onChange={() => setModo(v)} />
-                <span>
-                  <span className="block font-medium text-zinc-100">{titulo}</span>
-                  <span className="block text-xs text-muted">{desc}</span>
-                </span>
-              </label>
-            ))}
+          <div>
+            <dt className="text-xs text-muted">Páginas (sem as de lote)</dt>
+            <dd className="text-xl font-semibold tabular-nums text-zinc-50">{formatNumber(livres ? plano.slides : 0)}</dd>
           </div>
-
-          {modo === 'escolher' && (
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6" role="group" aria-label="Artes">
-              {ARTES.map((a) => {
-                const sel = escolhidas.includes(a.id);
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    aria-pressed={sel}
-                    onClick={() => alternar(a.id)}
-                    className={`group relative rounded-lg border p-1.5 text-left transition ${
-                      sel ? 'border-accent bg-accent-soft' : 'border-line bg-bg opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <Image src={`/artes/${a.id}.png`} alt="" width={120} height={120} className="aspect-square w-full rounded" />
-                    <span className="mt-1 block text-[11px] leading-tight text-zinc-300">{a.nome}</span>
-                    {sel && <CheckCircle2 className="absolute right-1 top-1 h-4 w-4 rounded-full bg-bg text-accent" aria-hidden />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </fieldset>
-
-        <dl className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-bg p-3 text-sm sm:grid-cols-4">
-          {(
-            [
-              ['Plaquinhas', plano.plaquinhas],
-              ['Modelos', plano.artes],
-              ['Unidades', plano.unidades],
-              ['Slides', plano.slides],
-            ] as const
-          ).map(([l, v]) => (
-            <div key={l}>
-              <dt className="text-xs text-muted">{l}</dt>
-              <dd className="text-xl font-semibold tabular-nums text-zinc-50">{formatNumber(v)}</dd>
-            </div>
-          ))}
         </dl>
 
         {acimaDoLimite && (
-          <p role="alert" className="flex items-start gap-2 text-sm text-amber-300">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            Máximo de {LIMITE_PLAQUINHAS} plaquinhas por arquivo. Refine o filtro ou selecione menos.
-          </p>
+          <p role="alert" className="text-sm text-amber-300">Máximo de {LIMITE_UNIDADES} unidades por arquivo. Selecione menos.</p>
         )}
 
-        <p className="text-xs text-zinc-500">
-          Somente leitura: o arquivo usa o código público já existente de cada plaquinha e não altera cadastros nem destinos.
-          {demo && ' Modo demonstração: os QR Codes apontam para o domínio da demonstração.'}
-        </p>
-
-        {estado === 'gerando' && (
-          <p role="status" className="flex items-center gap-2 text-sm text-zinc-300">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Gerando {formatNumber(plano.slides)} slide(s)…
-          </p>
-        )}
-        {estado === 'ok' && (
-          <p role="status" className="flex items-start gap-2 text-sm text-emerald-300">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Download iniciado: {mensagem}
-          </p>
-        )}
-        {estado === 'erro' && (
-          <p role="alert" className="flex items-start gap-2 text-sm text-red-300">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {mensagem}
-          </p>
-        )}
-
-        <div className="flex justify-end gap-2 border-t border-line pt-4">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={estado === 'gerando'}>
+        <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-start sm:justify-between">
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Fechar
           </button>
-          <button type="button" className="btn-accent" onClick={gerar} disabled={!podeGerar}>
-            {estado === 'gerando' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />}
-            Gerar PowerPoint
-          </button>
+          <ExportarPptx
+            pedido={{ ids: selecionadas, distribuicao: livres ? v.limpa : [] }}
+            podeGerar={selecionadas.length > 0 && !acimaDoLimite && (livres === 0 || v.ok)}
+            rotulo="Gerar arquivo de reimpressão"
+          />
         </div>
       </div>
     </Dialog>
   );
 }
 
-export function BotaoGerarPptx({ onClick, quantidade }: { onClick: () => void; quantidade?: number }) {
+export function BotaoGerarPptx({ onClick, quantidade }: { onClick: () => void; quantidade: number }) {
   return (
-    <button type="button" className="btn-secondary" onClick={onClick}>
+    <button type="button" className="btn-secondary" onClick={onClick} disabled={!quantidade}>
       <Presentation className="h-4 w-4" aria-hidden />
-      Gerar PowerPoint para Impressão{quantidade ? ` (${quantidade})` : ''}
+      Reimprimir selecionadas{quantidade ? ` (${quantidade})` : ''}
     </button>
   );
 }

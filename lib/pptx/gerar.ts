@@ -4,26 +4,32 @@
  * Usa as artes ORIGINAIS do PowerPoint de produção (extraídas por
  * scripts/extrair-modelo-pptx.py para ./modelo.generated.ts): as formas, textos,
  * imagens e fontes são copiados sem alteração. O gerador só:
- *   1. posiciona cada arte numa grade 4 × 2 (8 por slide);
- *   2. ajusta a escala do cartão para exatamente 12 × 12 cm;
- *   3. insere o QR Code (3 × 3 cm) centralizado na área reservada (cantoneiras).
+ *   1. posiciona cada UNIDADE numa grade (um modelo de arte por slide);
+ *   2. ajusta a escala do cartão para a medida física de MEDIDAS.cartaoCm;
+ *   3. insere o QR Code da unidade centralizado na área reservada (cantoneiras).
+ *
+ * Cada unidade (= uma plaquinha física, um código) entra no arquivo UMA única vez,
+ * com a arte que foi atribuída a ela. Não existe mais "plaquinhas × artes".
  *
  * Todas as medidas são em EMU (unidade física do PowerPoint: 360 000 EMU = 1 cm).
  */
 import JSZip from 'jszip';
 import { MODELO, BASE_PPTX_BASE64 } from './modelo.generated';
-import { ARTE_IDS, LIMITE_PLAQUINHAS, MEDIDAS, POR_SLIDE, type ArteId } from './plano';
+import { ARTE_IDS, LIMITE_UNIDADES, MEDIDAS, POR_SLIDE, isArteId } from './plano';
 
 export const EMU_POR_CM = 360_000;
 
-export { ARTES, ARTE_IDS, isArteId, MEDIDAS, POR_SLIDE, LIMITE_PLAQUINHAS, planejar } from './plano';
+export { ARTES, ARTE_IDS, isArteId, MEDIDAS, POR_SLIDE, LIMITE_UNIDADES, planejar } from './plano';
 export type { ArteId, PlanoProducao } from './plano';
 
-export interface ItemProducao {
+/** Uma plaquinha física: um código, um QR Code, uma arte. */
+export interface UnidadeProducao {
   /** Código público permanente (o mesmo de /r/[codigo]). */
   codigo: string;
-  /** URL gravada no QR Code: https://DOMINIO/r/CODIGO */
+  /** URL gravada no QR Code e no chip NFC: https://DOMINIO/r/CODIGO */
   url: string;
+  /** Modelo de arte desta unidade. */
+  arte: string;
 }
 
 export interface Retangulo {
@@ -33,7 +39,7 @@ export interface Retangulo {
   h: number;
 }
 
-/** Posição (EMU) do cartão de 12 × 12 cm em cada uma das 8 posições do slide. */
+/** Posição (EMU) do cartão em cada posição do slide. */
 export function posicoesDaGrade(): Retangulo[] {
   const c = Math.round(MEDIDAS.cartaoCm * EMU_POR_CM);
   const gx = Math.round(MEDIDAS.espacoHorizontalCm * EMU_POR_CM);
@@ -83,8 +89,7 @@ const REL_IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relatio
 const REL_LAYOUT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout';
 
 export interface OpcoesGeracao {
-  itens: ItemProducao[];
-  artes: ArteId[];
+  unidades: UnidadeProducao[];
   /** Gera o PNG do QR Code para uma URL. */
   qrPng: (url: string) => Promise<Uint8Array>;
   titulo?: string;
@@ -92,36 +97,52 @@ export interface OpcoesGeracao {
 
 export class ErroGeracao extends Error {}
 
-/** Gera o .pptx e devolve os bytes. */
-export async function gerarPptx({ itens, artes, qrPng, titulo = 'Plaquinhas para impressão' }: OpcoesGeracao): Promise<Uint8Array> {
-  if (!itens.length) throw new ErroGeracao('Selecione pelo menos uma plaquinha.');
-  if (itens.length > LIMITE_PLAQUINHAS) throw new ErroGeracao(`Máximo de ${LIMITE_PLAQUINHAS} plaquinhas por arquivo.`);
-  const artesUnicas = ARTE_IDS.filter((id) => artes.includes(id)); // ordem fixa e sem repetição
-  if (!artesUnicas.length) throw new ErroGeracao('Selecione pelo menos uma arte.');
+/**
+ * Recusa qualquer conjunto de unidades que não seja 1 código = 1 URL = 1 unidade.
+ * É a primeira barreira contra QR Code repetido; verificar.ts confere o arquivo pronto.
+ */
+export function validarUnidades(unidades: UnidadeProducao[]) {
+  if (!unidades.length) throw new ErroGeracao('Nenhuma unidade para gerar.');
+  if (unidades.length > LIMITE_UNIDADES) throw new ErroGeracao(`Máximo de ${LIMITE_UNIDADES} unidades por arquivo.`);
   const codigos = new Set<string>();
-  for (const it of itens) {
-    if (!/^[A-Z0-9-]{4,32}$/.test(it.codigo)) throw new ErroGeracao(`Código inválido: ${it.codigo}`);
-    if (codigos.has(it.codigo)) throw new ErroGeracao(`Código repetido: ${it.codigo}`);
-    if (!it.url.endsWith(`/r/${it.codigo}`)) throw new ErroGeracao(`URL não corresponde ao código ${it.codigo}`);
-    codigos.add(it.codigo);
+  const urls = new Set<string>();
+  for (const u of unidades) {
+    if (!/^[A-Z0-9-]{4,32}$/.test(u.codigo)) throw new ErroGeracao(`Código inválido: ${u.codigo}`);
+    if (codigos.has(u.codigo)) throw new ErroGeracao(`Código repetido: ${u.codigo}`);
+    if (!/^https?:\/\/[^\s/]+\/r\/[A-Z0-9-]+$/.test(u.url) || !u.url.endsWith(`/r/${u.codigo}`)) {
+      throw new ErroGeracao(`URL não corresponde ao código ${u.codigo}`);
+    }
+    if (urls.has(u.url)) throw new ErroGeracao(`URL repetida: ${u.url}`);
+    if (!isArteId(u.arte) || !MODELO.artes.some((a) => a.id === u.arte)) {
+      throw new ErroGeracao(`Arte não encontrada no modelo: ${u.arte} (código ${u.codigo})`);
+    }
+    codigos.add(u.codigo);
+    urls.add(u.url);
   }
+}
+
+/** Gera o .pptx e devolve os bytes. Cada unidade aparece exatamente uma vez. */
+export async function gerarPptx({ unidades, qrPng, titulo = 'Plaquinhas para impressão' }: OpcoesGeracao): Promise<Uint8Array> {
+  validarUnidades(unidades);
 
   const zip = await JSZip.loadAsync(BASE_PPTX_BASE64, { base64: true });
 
-  // 1 QR por plaquinha, reaproveitado em todas as artes
+  // 1 arquivo de QR por unidade, usado uma única vez
   const qrArquivo = new Map<string, string>();
-  for (const it of itens) {
-    const nome = `qr_${it.codigo}.png`;
-    zip.file(`ppt/media/${nome}`, await qrPng(it.url));
-    qrArquivo.set(it.codigo, nome);
+  for (const u of unidades) {
+    const nome = `qr_${u.codigo}.png`;
+    zip.file(`ppt/media/${nome}`, await qrPng(u.url));
+    qrArquivo.set(u.codigo, nome);
   }
 
   const grade = posicoesDaGrade();
   const slides: { xml: string; rels: string }[] = [];
 
-  for (const arteId of artesUnicas) {
-    const arte = MODELO.artes.find((a) => a.id === arteId);
-    if (!arte) throw new ErroGeracao(`Arte não encontrada no modelo: ${arteId}`);
+  // Agrupa por arte (ordem padrão), mantendo a ordem das unidades dentro de cada arte.
+  for (const arteId of ARTE_IDS) {
+    const itens = unidades.filter((u) => u.arte === arteId);
+    if (!itens.length) continue;
+    const arte = MODELO.artes.find((a) => a.id === arteId)!;
     for (let inicio = 0; inicio < itens.length; inicio += POR_SLIDE) {
       const lote = itens.slice(inicio, inicio + POR_SLIDE);
       const rels = new Map<string, string>(); // arquivo de mídia -> rId

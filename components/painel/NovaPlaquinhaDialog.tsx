@@ -52,7 +52,7 @@ export function NovaPlaquinhaDialog({ label = 'Nova plaquinha' }: { label?: stri
             <div>
               <label className="label" htmlFor="quantidade">Quantidade</label>
               <input id="quantidade" name="quantidade" type="number" min={1} max={100} defaultValue={1} required className="input" />
-              <p className="hint">De 1 a 100. Os códigos são gerados automaticamente.</p>
+              <p className="hint">De 1 a 100, avulsas. Para um pedido da gráfica (com artes e arquivo de impressão), use Lotes de produção.</p>
             </div>
             <FormMessage state={gerarState} />
             <div className="flex justify-end gap-2">

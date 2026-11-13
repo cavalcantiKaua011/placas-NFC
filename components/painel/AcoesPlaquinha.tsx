@@ -11,11 +11,14 @@ export function AcoesPlaquinha({
   codigo,
   status,
   temDestino,
+  deLote,
 }: {
   id: string;
   codigo: string;
   status: Status;
   temDestino: boolean;
+  /** Plaquinha de lote de produção nunca é excluída. */
+  deLote: boolean;
 }) {
   const [msg, setMsg] = useState<ActionState>({});
 
@@ -44,22 +47,24 @@ export function AcoesPlaquinha({
           </ConfirmButton>
         ) : null}
 
-        <ConfirmButton
+        {!deLote && status !== 'ativa' && <ConfirmButton
           className="btn-danger"
           danger
           title={`Excluir ${codigo}?`}
           description={
             <>
               Esta ação <strong className="text-zinc-200">não pode ser desfeita</strong>. O QR Code e o chip NFC com este código
-              deixarão de funcionar e o histórico de leituras será apagado. Para apenas pausar, use “Desativar”.
+              deixarão de funcionar para sempre (o código não volta a ser emitido) e o histórico de leituras será apagado. Se a
+              placa já foi impressa, prefira “Desativar”.
             </>
           }
           confirmLabel="Excluir definitivamente"
           action={() => excluirPlaquinha(id)}
         >
           <Trash2 className="h-4 w-4" aria-hidden /> Excluir
-        </ConfirmButton>
+        </ConfirmButton>}
       </div>
+      {deLote && <p className="text-xs text-muted">Plaquinha de lote de produção: não pode ser excluída, só desativada.</p>}
       {msg.ok && msg.message && <p role="status" className="text-sm text-emerald-300">{msg.message}</p>}
     </div>
   );

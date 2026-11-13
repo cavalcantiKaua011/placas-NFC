@@ -27,14 +27,23 @@ export async function resolverCodigo(
   const ipHash = hashIp(meta.ip, ipHashSalt());
   const dispositivo = dispositivoDoUserAgent(meta.userAgent);
 
+  const consultar = async () =>
+    isDemo()
+      ? resolverRedirectDemo(codigo, ipHash, dispositivo)
+      : resolverRedirectSupabase(createAnonClient(), codigo, ipHash, dispositivo);
+
   let r: { status: Status; destino_url: string | null } | null;
   try {
-    r = isDemo()
-      ? resolverRedirectDemo(codigo, ipHash, dispositivo)
-      : await resolverRedirectSupabase(createAnonClient(), codigo, ipHash, dispositivo);
-  } catch (e) {
-    console.error('[redirect] falha ao consultar', codigo, e instanceof Error ? e.message : e);
-    return { tipo: 'estado', motivo: 'erro' };
+    r = await consultar();
+  } catch (e1) {
+    // Falha de rede/banco costuma ser passageira: tenta mais uma vez antes de mostrar erro ao visitante.
+    try {
+      await new Promise((ok) => setTimeout(ok, 250));
+      r = await consultar();
+    } catch (e) {
+      console.error('[redirect] falha ao consultar', codigo, e instanceof Error ? e.message : e, '| 1ª:', e1 instanceof Error ? e1.message : e1);
+      return { tipo: 'estado', motivo: 'erro' };
+    }
   }
 
   if (!r) return { tipo: 'estado', motivo: 'nao-encontrada' };

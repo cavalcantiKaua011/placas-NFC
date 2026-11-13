@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { History, LayoutGrid, LogOut, Menu, Nfc, Settings, Users, Wand2, X } from 'lucide-react';
+import { History, Layers, LayoutGrid, LogOut, Menu, Nfc, Settings, Users, Wand2, X } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 import { sair } from '@/app/painel/actions';
 
 const ITENS = [
   { href: '/painel', label: 'Visão geral', icon: LayoutGrid, exato: true },
   { href: '/painel/plaquinhas', label: 'Minhas Plaquinhas', icon: Nfc },
+  { href: '/painel/lotes', label: 'Lotes de produção', icon: Layers },
   { href: '/painel/clientes', label: 'Clientes', icon: Users },
   { href: '/painel/acessos', label: 'Histórico de acessos', icon: History },
   { href: '/painel/configuracoes', label: 'Configurações', icon: Settings },

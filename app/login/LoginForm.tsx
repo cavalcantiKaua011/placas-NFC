@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
-export function LoginForm() {
+export function LoginForm({ destino = '/painel' }: { destino?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -22,7 +22,7 @@ export function LoginForm() {
       setCarregando(false);
       return;
     }
-    router.replace('/painel');
+    router.replace(destino);
     router.refresh();
   }
 

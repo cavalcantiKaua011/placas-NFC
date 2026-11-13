@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, ExternalLink, Info, Nfc, QrCode } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Circle, ExternalLink, Info, Nfc, QrCode } from 'lucide-react';
 import { paginaAdmin } from '@/lib/auth';
-import { getSiteUrl, urlPublica } from '@/lib/site';
+import { getSiteUrl, siteUrlConfigurada, urlPublica } from '@/lib/site';
+import { etapasDaPlaquinha } from '@/lib/etapas';
+import { nomeDaArte } from '@/lib/pptx/plano';
 import { qrSvg } from '@/lib/qr';
 import { DISPOSITIVO_LABEL, formatBRL, formatDate, formatDateTime, formatNumber, timeAgo } from '@/lib/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -13,6 +15,7 @@ import { DestinoForm } from '@/components/painel/DestinoForm';
 import { VinculoForm } from '@/components/painel/VinculoForm';
 import { VendaForm } from '@/components/painel/VendaForm';
 import { AcoesPlaquinha } from '@/components/painel/AcoesPlaquinha';
+import { GravarNfc } from '@/components/painel/GravarNfc';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Plaquinha' };
@@ -45,6 +48,13 @@ export default async function PlaquinhaPage({ params }: { params: { id: string }
           </div>
           <p className="mt-1 text-sm text-muted">
             Etiqueta interna <span className="font-mono text-zinc-400">{p.codigo}</span> · criada em {formatDate(p.data_criacao)}
+            {p.lote_id && (
+              <>
+                {' · '}
+                <Link href={`/painel/lotes/${p.lote_id}`} className="font-mono text-zinc-300 underline-offset-2 hover:underline">{p.lote_codigo}</Link>
+              </>
+            )}
+            {p.arte && <> · arte {nomeDaArte(p.arte)}</>}
           </p>
         </div>
         {p.status === 'aguardando' && (
@@ -77,11 +87,32 @@ export default async function PlaquinhaPage({ params }: { params: { id: string }
             <p className="hint">O teste conta como uma leitura{demo ? '' : ' quando a plaquinha está ativa'}.</p>
           </Card>
 
-          <Card title={<span className="inline-flex items-center gap-2"><Nfc className="h-4 w-4 text-zinc-400" aria-hidden /> Chip NFC</span>}>
-            <p className="text-sm text-muted">
-              Gravar o chip é diferente de ler o QR Code. Use um app de gravação NFC (ex.: NFC Tools) e grave um registro do tipo{' '}
-              <strong className="text-zinc-200">URL</strong> com o link acima. Faça isso uma única vez: o link nunca muda, só o destino.
-            </p>
+          <Card
+            title={<span className="inline-flex items-center gap-2"><Nfc className="h-4 w-4 text-zinc-400" aria-hidden /> Chip NFC</span>}
+            description="Grave uma única vez: o link nunca muda, só o destino."
+          >
+            <GravarNfc
+              id={p.id}
+              url={link}
+              gravadoEm={p.nfc_gravado_em}
+              metodo={p.nfc_metodo}
+              verificado={p.nfc_verificado}
+              dominioOk={demo || siteUrlConfigurada()}
+            />
+          </Card>
+
+          <Card title="Preparação">
+            <ol className="space-y-2.5">
+              {etapasDaPlaquinha(p).map((e) => (
+                <li key={e.id} className="flex items-start gap-2.5 text-sm">
+                  {e.feito ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-label="Feito" /> : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-zinc-600" aria-label="Pendente" />}
+                  <span className="min-w-0">
+                    <span className={e.feito ? 'text-zinc-200' : 'text-zinc-400'}>{e.rotulo}</span>
+                    <span className="block truncate text-xs text-zinc-500">{e.detalhe}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           </Card>
 
           <Card title="Leituras">
@@ -99,7 +130,7 @@ export default async function PlaquinhaPage({ params }: { params: { id: string }
           </Card>
 
           <Card title="Ações">
-            <AcoesPlaquinha id={p.id} codigo={p.codigo_publico} status={p.status} temDestino={Boolean(p.destino_url)} />
+            <AcoesPlaquinha id={p.id} codigo={p.codigo_publico} status={p.status} temDestino={Boolean(p.destino_url)} deLote={Boolean(p.lote_id)} />
           </Card>
         </div>
 

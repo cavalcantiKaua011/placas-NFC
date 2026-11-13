@@ -19,6 +19,57 @@ export interface PlaquinhaItem {
   whatsapp: string | null;
   destino_tipo: DestinoTipo | null;
   destino_url: string | null;
+  /** Lote de produção (null = plaquinha anterior aos lotes ou criada avulsa). */
+  lote_id: string | null;
+  lote_codigo: string | null;
+  /** Modelo de arte com que a unidade foi/será impressa. */
+  arte: string | null;
+  /** Gravação do chip NFC: null = pendente. */
+  nfc_gravado_em: string | null;
+  nfc_metodo: NfcMetodo | null;
+  /** true = a URL foi lida de volta do chip depois de gravar. */
+  nfc_verificado: boolean;
+}
+
+export type NfcMetodo = 'web_nfc' | 'app_externo' | 'fornecedor';
+export const NFC_METODOS: NfcMetodo[] = ['web_nfc', 'app_externo', 'fornecedor'];
+
+export type LoteStatus = 'gerado' | 'exportado' | 'enviado' | 'recebido' | 'cancelado';
+export const LOTE_STATUS_LIST: LoteStatus[] = ['gerado', 'exportado', 'enviado', 'recebido', 'cancelado'];
+
+export interface ItemDistribuicao {
+  arte: string;
+  quantidade: number;
+}
+
+export interface Lote {
+  id: string;
+  codigo: string;
+  quantidade: number;
+  distribuicao: ItemDistribuicao[];
+  formato_cm: number;
+  status: LoteStatus;
+  observacoes: string | null;
+  criado_em: string;
+  unidades: number;
+  codigos_distintos: number;
+  nfc_gravadas: number;
+  vinculadas: number;
+  ativas: number;
+  exportacoes: number;
+  ultima_exportacao: string | null;
+}
+
+export interface Exportacao {
+  id: string;
+  arquivo_nome: string;
+  sha256: string;
+  unidades: number;
+  paginas: number;
+  layout: string;
+  cartao_cm: number;
+  aprovado: boolean;
+  criado_em: string;
 }
 
 export interface PlaquinhaDetalhe extends PlaquinhaItem {
@@ -54,7 +105,7 @@ export interface Acesso {
 
 export interface Evento {
   id: string;
-  tipo: 'criada' | 'cliente' | 'destino' | 'status' | 'venda';
+  tipo: 'criada' | 'cliente' | 'destino' | 'status' | 'venda' | 'nfc';
   descricao: string;
   criado_em: string;
 }

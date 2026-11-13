@@ -1,4 +1,7 @@
-import type { Acesso, Cliente, ClienteDados, DestinoTipo, Evento, PlaquinhaDetalhe, PlaquinhaItem, Stats, Status } from '@/lib/types';
+import type {
+  Acesso, Cliente, ClienteDados, DestinoTipo, Evento, Exportacao, ItemDistribuicao, Lote, LoteStatus, NfcMetodo,
+  PlaquinhaDetalhe, PlaquinhaItem, Stats, Status,
+} from '@/lib/types';
 
 export interface FiltroPlaquinhas {
   busca?: string;
@@ -21,6 +24,33 @@ export interface DestinoDados {
   url: string;
 }
 
+export interface NovoLote {
+  quantidade: number;
+  distribuicao: ItemDistribuicao[];
+  /** Chave de idempotência: o mesmo pedido repetido devolve o mesmo lote. */
+  chave: string;
+  siteUrl: string;
+  formatoCm: number;
+  observacoes: string | null;
+}
+
+export interface NovaExportacao {
+  arquivo_nome: string;
+  sha256: string;
+  unidades: number;
+  paginas: number;
+  layout: string;
+  cartao_cm: number;
+  aprovado: boolean;
+}
+
+export interface Configuracao {
+  /** Cliente existente, ou null para criar `novoCliente`. */
+  clienteId: string | null;
+  novoCliente: ClienteDados | null;
+  destino: DestinoDados;
+}
+
 /** Operações de dados do painel. Implementadas pelo Supabase (real) e em memória (demonstração). */
 export interface Repo {
   readonly modo: 'supabase' | 'demo';
@@ -39,6 +69,22 @@ export interface Repo {
   salvarVenda(id: string, dados: { data_venda: string | null; valor_venda: number | null }): Promise<void>;
   salvarDestino(id: string, destino: DestinoDados): Promise<void>;
   alterarStatus(id: string, status: Status): Promise<void>;
+  /** Cliente + destino + ativação numa única operação: ou grava tudo, ou não grava nada. */
+  configurar(id: string, c: Configuracao): Promise<{ clienteId: string }>;
+  /** Registra (ou desfaz, com metodo = null) a gravação do chip NFC. */
+  registrarNfc(id: string, metodo: NfcMetodo | null, verificado: boolean): Promise<void>;
+
+  /** Cria o lote e todas as suas unidades de uma vez (transacional e idempotente pela chave). */
+  criarLote(d: NovoLote): Promise<Lote>;
+  listarLotes(): Promise<Lote[]>;
+  obterLote(id: string): Promise<Lote | null>;
+  /** Todas as unidades do lote, na ordem de criação. */
+  plaquinhasDoLote(id: string): Promise<PlaquinhaItem[]>;
+  alterarStatusLote(id: string, status: LoteStatus): Promise<void>;
+  registrarExportacao(loteId: string, e: NovaExportacao): Promise<void>;
+  listarExportacoes(loteId: string): Promise<Exportacao[]>;
+  /** Marca como gravadas as unidades do lote ainda pendentes. Devolve quantas mudaram. */
+  registrarNfcLote(loteId: string, metodo: NfcMetodo): Promise<number>;
   excluirPlaquinha(id: string): Promise<void>;
   listarEventos(id: string): Promise<Evento[]>;
   ultimasLeituras(limite: number): Promise<Acesso[]>;
