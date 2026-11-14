@@ -3,6 +3,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { createClient as createPlainClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { requireSupabaseEnv } from '@/lib/env';
+import { fetchSemCache } from '@/lib/supabase/sem-cache';
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -12,6 +13,7 @@ export function createClient() {
   const cookieStore = cookies();
 
   return createServerClient(url, anonKey, {
+    global: { fetch: fetchSemCache },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -32,5 +34,6 @@ export function createAnonClient() {
   const { url, anonKey } = requireSupabaseEnv();
   return createPlainClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: fetchSemCache },
   });
 }

@@ -5,6 +5,8 @@ import { isDemo } from '@/lib/env';
 import { MENSAGENS_ESTADO, paginaEstadoHtml } from '@/lib/pagina-estado';
 
 export const dynamic = 'force-dynamic';
+// O estado da plaquinha vem sempre do banco: nenhuma consulta pode sair do cache de dados.
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 
 /** Nenhum navegador, CDN ou proxy pode guardar a resposta: o estado vem do banco a cada leitura. */

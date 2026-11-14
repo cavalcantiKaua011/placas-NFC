@@ -7,6 +7,7 @@ import { Sidebar } from '@/components/painel/Sidebar';
 import { sair } from './actions';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
   const sessao = await obterSessao();
