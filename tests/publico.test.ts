@@ -7,7 +7,7 @@ import { paginaEstadoHtml } from '@/lib/pagina-estado';
 import { destinoSeguro } from '@/lib/destino-login';
 import { mensagemErroCamera, plataformaDoUserAgent } from '@/lib/dispositivo';
 import { dimensoesDeAnalise, lerQrDePixels } from '@/lib/qr-leitura';
-import { matrizQr } from '@/lib/pptx/qr-png';
+import { matrizQr, QR_MARGEM_MODULOS } from '@/lib/pptx/qr-png';
 
 const UA = {
   iphone16: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
@@ -162,8 +162,9 @@ describe('leitor de QR em JavaScript puro (caminho usado no Safari/iPhone)', () 
   it('a matriz usada na impressão é a mesma que a biblioteca qrcode gera', () => {
     const ref = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules;
     const m = matrizQr(url);
-    expect(m.length).toBe(ref.size + 4);
-    for (let y = 0; y < ref.size; y++) for (let x = 0; x < ref.size; x++) expect(m[y + 2][x + 2]).toBe(ref.get(y, x) === 1);
+    const mg = QR_MARGEM_MODULOS;
+    expect(m.length).toBe(ref.size + 2 * mg);
+    for (let y = 0; y < ref.size; y++) for (let x = 0; x < ref.size; x++) expect(m[y + mg][x + mg]).toBe(ref.get(y, x) === 1);
   });
   it('reduz fotos grandes mantendo a proporção', () => {
     expect(dimensoesDeAnalise(4032, 3024, 900)).toEqual({ w: 900, h: 675 });

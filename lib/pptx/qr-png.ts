@@ -4,13 +4,13 @@ import QRCode from 'qrcode';
 /**
  * QR Code em PNG para impressão: módulos pretos puros sobre branco, sem suavização.
  * - ~1200 px de lado → acima de 1000 dpi em 3 cm (impressão nítida).
- * - Margem branca (zona de silêncio) de 2 módulos dentro da área do QR; a área reservada
- *   da arte é branca e soma mais ~3 módulos de folga ao redor.
+ * - Sem margem dentro da imagem: os módulos ocupam os 3 × 3 cm inteiros. A zona de silêncio
+ *   é o branco da arte entre o QR e as cantoneiras (3 mm de cada lado, ~3 módulos).
  * - Correção de erro "M" (15%): bom equilíbrio entre tamanho do módulo e tolerância a riscos.
  * - PNG de 1 bit (preto/branco) escrito direto: é exato (sem cinza nas bordas), pesa ~2 KB e
  *   leva ~1 ms, o que permite gerar centenas de unidades por arquivo dentro do tempo do servidor.
  */
-export const QR_MARGEM_MODULOS = 2;
+export const QR_MARGEM_MODULOS = 0;
 const LADO_ALVO_PX = 1200;
 
 const CRC = (() => {

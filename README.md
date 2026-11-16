@@ -220,17 +220,19 @@ O sistema avisa que reimprimir cria uma segunda placa física com o mesmo códig
 | Item | Valor |
 |---|---|
 | Formato aprovado para fabricação | **10 × 10 cm** |
-| Modelo carregado hoje | 12 × 12 cm (`assets/pptx/referencia-producao.pptx`, QR 3 × 3 cm, 8 por slide) |
-| Conteúdo do QR | `NEXT_PUBLIC_SITE_URL/r/CODIGO_PUBLICO`, PNG ~1200 px preto puro, margem de 2 módulos |
+| Modelo carregado | **Arte HD 10 × 10 cm** (`assets/pptx/referencia-producao.pptx`, layout `v2-10cm`, desde 16/11/2026): cada arte é uma imagem de 1200 dpi com cantos arredondados de 6 mm, e as cantoneiras do QR são formas vetoriais. 8 por slide (4 × 2), 1,5 cm entre placas |
+| QR Code | **3 × 3 cm de módulos** (sem margem dentro da imagem; a zona de silêncio é o branco da arte até as cantoneiras, 3 mm de cada lado). Conteúdo `NEXT_PUBLIC_SITE_URL/r/CODIGO_PUBLICO`, PNG ~1200 px preto puro, correção "M" |
 
-> **O modelo 10 × 10 ainda não foi entregue.** Enquanto isso, todo arquivo sai com o nome
-> `..._CONFERENCIA-modelo-12cm-NAO-ENVIAR_...` e a tela diz "não aprovado para fabricação". Esses arquivos servem só
-> para conferir códigos. Quando o PPT de referência 10 × 10 chegar: substitua o slide 1 de
-> `assets/pptx/referencia-producao.pptx`, rode `python3 scripts/extrair-modelo-pptx.py` (requer `pip install lxml`),
-> ajuste `MEDIDAS` e `LAYOUT` em `lib/pptx/plano.ts` e rode `npm test`. O arquivo passa a sair como `APROVADO-10cm`
-> só quando o modelo carregado medir 10 cm **e** a conferência estiver íntegra.
+Os arquivos saem como `APROVADO-10cm` quando a conferência está íntegra. O PPTX não tem sangria: para a gráfica que
+pedir sangria (2 mm), os PDFs vetoriais com sangria e marcas de corte saem do gerador de artes em
+`impressao/v2-HD-10x10/_gerador` (fora deste repositório).
 
-As fontes das artes (Montserrat, Grand Hotel) precisam estar instaladas no computador que abrir/imprimir o arquivo.
+**Trocar a arte de novo:** gere um PowerPoint com 6 grupos no slide 1 (nome do grupo `Arte <nome da arte>`, com a
+imagem quadrada da arte e as 8 cantoneiras do QR), salve como `assets/pptx/referencia-producao.pptx`, rode
+`python3 scripts/extrair-modelo-pptx.py` (requer `pip install lxml`), ajuste `MEDIDAS` e `LAYOUT` em
+`lib/pptx/plano.ts` e rode `npm test`.
+
+As artes vão como imagem: o arquivo não depende de fontes instaladas no computador da gráfica.
 
 ## 9. iPhone, Android e NFC
 

@@ -32,13 +32,17 @@ function lerQr(png: Uint8Array) {
   const img = PNG.sync.read(Buffer.from(png));
   // Reduz a imagem embutida (1200 px) para ~300 px por amostragem, só para o teste ser rápido.
   const passo = Math.max(1, Math.floor(img.width / 300));
-  const w = Math.floor(img.width / passo);
-  const h = Math.floor(img.height / passo);
-  const dados = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
+  const iw = Math.floor(img.width / passo);
+  const ih = Math.floor(img.height / passo);
+  // O PNG não tem margem (na placa, o branco da arte é a zona de silêncio): simula esse branco em volta.
+  const m = Math.round(iw / 8);
+  const w = iw + 2 * m;
+  const h = ih + 2 * m;
+  const dados = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let y = 0; y < ih; y++) {
+    for (let x = 0; x < iw; x++) {
       const o = (y * passo * img.width + x * passo) * 4;
-      dados.set(img.data.subarray(o, o + 4), (y * w + x) * 4);
+      dados.set(img.data.subarray(o, o + 4), ((y + m) * w + (x + m)) * 4);
     }
   }
   return jsQR(dados, w, h)?.data ?? null;

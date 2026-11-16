@@ -27,31 +27,30 @@ export function nomeDaArte(id: string | null | undefined): string {
 }
 
 /**
- * Padrão físico que a operação quer imprimir. A arte nova de 10 × 10 cm ainda
- * não foi integrada: enquanto LAYOUT.cartaoCm for diferente deste valor, nenhum
- * arquivo sai como "aprovado para impressão".
+ * Padrão físico que a operação quer imprimir. Se um dia MEDIDAS.cartaoCm for
+ * diferente deste valor, nenhum arquivo sai como "aprovado para impressão".
  */
 export const FORMATO_ALVO_CM = 10;
 
 /**
- * Modelo de arte carregado em modelo.generated.ts.
- * PENDÊNCIA: trocar pelo PowerPoint de referência 10 × 10 cm quando ele for
- * fornecido (ver docs/IMPRESSAO.md, "Integrar o modelo 10 × 10").
+ * Modelo de arte carregado em modelo.generated.ts: arte HD 10 × 10 cm de 16/11/2026
+ * (imagens 1200 dpi com cantos arredondados de 6 mm, cantoneiras do QR em vetor).
+ * Origem das artes: impressao/v2-HD-10x10/_gerador (fora deste repositório).
  */
 export const LAYOUT = {
-  id: 'v1-12cm',
-  descricao: 'Modelo anterior (12 × 12 cm)',
+  id: 'v2-10cm',
+  descricao: 'Arte HD 10 × 10 cm',
   origem: 'assets/pptx/referencia-producao.pptx',
 } as const;
 
 /** Medidas físicas de produção (cm) do modelo carregado. */
 export const MEDIDAS = {
-  cartaoCm: 12,
-  qrCm: 3,
+  cartaoCm: 10,
+  qrCm: 3, // módulos do QR: 3 × 3 cm (sem margem dentro da imagem; a arte é branca em volta)
   colunas: 4,
   linhas: 2,
-  espacoHorizontalCm: 0.5,
-  espacoVerticalCm: 1.0, // espaço para a sombra decorativa da arte
+  espacoHorizontalCm: 1.5,
+  espacoVerticalCm: 1.5,
 } as const;
 
 export const POR_SLIDE = MEDIDAS.colunas * MEDIDAS.linhas;

@@ -9,8 +9,8 @@ Uso (só precisa rodar de novo se as artes do PowerPoint mudarem):
 O que faz:
   - Lê os 6 grupos (artes) do slide 1, sem alterar o desenho: mesmas formas, textos,
     imagens, cores e fontes do arquivo original.
-  - Mede, em cada arte, o retângulo do cartão (fundo 11,75 cm) e a área reservada ao
-    QR Code (os 8 cantoneiras pretas).
+  - Mede, em cada arte, o retângulo do cartão (a maior imagem quadrada do grupo) e a área
+    reservada ao QR Code (as 8 cantoneiras pretas).
   - Monta um PowerPoint-base SEM slides (mesmo tamanho de slide, tema, master e fontes)
     contendo as imagens das artes.
   - Grava tudo em base64/JSON dentro de um arquivo TypeScript (funciona na Vercel sem
@@ -87,7 +87,9 @@ def main(ref):
     media = {}  # nome no pacote -> bytes
     artes = []
     for (aid, nome, palavra), g in zip(ARTES, grupos):
-        if palavra.lower() not in texto(g).lower():
+        # a palavra pode estar num texto da arte (modelo 12 cm) ou no nome do grupo (modelo 10 cm, arte em imagem)
+        nome_grupo = g.find('./p:nvGrpSpPr/p:cNvPr', NS).get('name') or ''
+        if palavra.lower() not in (texto(g) + ' ' + nome_grupo).lower():
             sys.exit(f'Arte {aid}: texto esperado "{palavra}" não encontrado')
         g = copy.deepcopy(g)
         gx, gy, gw, gh = xfrm_of(g)
@@ -96,12 +98,12 @@ def main(ref):
         chx, chy, chw, chh = int(ch.get('x')), int(ch.get('y')), int(che.get('cx')), int(che.get('cy'))
 
         card = cartao(g)
-        # cantoneiras da área do QR: formas finas (~0,11 x 0,71 cm)
+        # cantoneiras da área do QR: formas finas (~0,09-0,11 x 0,6-0,71 cm)
         cantos = []
         for sp in g.findall('p:sp', NS):
             x, y, w, h = xfrm_of(sp)
             fino, longo = min(w, h), max(w, h)
-            if fino < 60000 and 220000 < longo < 300000:
+            if fino < 60000 and 200000 < longo < 300000:
                 cantos.append((x, y, x + w, y + h))
         if len(cantos) != 8:
             sys.exit(f'Arte {aid}: esperava 8 cantoneiras da área do QR, encontrei {len(cantos)}')
