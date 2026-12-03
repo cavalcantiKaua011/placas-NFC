@@ -38,7 +38,9 @@ export function CamposDestino({
   const [resolvendo, setResolvendo] = useState(false);
   const [erroLink, setErroLink] = useState('');
   const campo = useRef<HTMLInputElement>(null);
-  const inalterado = tipo === 'google_reviews' && tipo === tipoInicial && valor === valorInicial && Boolean(urlInicial);
+  // Pesquisa e conversão só em placa ainda sem destino; as já configuradas seguem como sempre.
+  const novo = !urlInicial;
+  const googleNovo = novo && tipo === 'google_reviews';
 
   // Impede salvar antes de o link curto ser identificado.
   useEffect(() => {
@@ -49,7 +51,7 @@ export function CamposDestino({
   useEffect(() => {
     setResolvendo(false);
     setErroLink('');
-    if (inalterado || tipo !== 'google_reviews' || !ehLinkCurtoMaps(valor)) return;
+    if (!googleNovo || !ehLinkCurtoMaps(valor)) return;
     const ctrl = new AbortController();
     setResolvendo(true);
     fetch(`/painel/google-link?link=${encodeURIComponent(valor.trim())}`, { signal: ctrl.signal })
@@ -66,10 +68,10 @@ export function CamposDestino({
         if (!ctrl.signal.aborted) setResolvendo(false);
       });
     return () => ctrl.abort();
-  }, [tipo, valor, inalterado]);
+  }, [valor, googleNovo]);
 
-  const previa = inalterado ? { url: urlInicial, erro: null } : valor.trim() ? previaDestino(tipo, valor, mensagem) : null;
-  const nome = tipo === 'google_reviews' ? lugar?.nome ?? nomeNoLink(valor) : null;
+  const previa = valor.trim() ? previaDestino(tipo, valor, mensagem, novo) : null;
+  const nome = googleNovo ? lugar?.nome ?? nomeNoLink(valor) : null;
 
   return (
     <div className="space-y-4">
@@ -102,7 +104,7 @@ export function CamposDestino({
         </div>
       </fieldset>
 
-      {tipo === 'google_reviews' && (
+      {googleNovo && (
         <BuscaGoogle
           onColar={(link) => {
             setLugar(null);
@@ -122,7 +124,7 @@ export function CamposDestino({
       )}
 
       <div>
-        <label className="label" htmlFor="destino_valor">{tipo === 'google_reviews' ? 'Link do comércio' : meta.label}</label>
+        <label className="label" htmlFor="destino_valor">{googleNovo ? 'Link do comércio' : meta.label}</label>
         <input
           ref={campo}
           id="destino_valor"
@@ -133,13 +135,13 @@ export function CamposDestino({
             setLugar(null);
           }}
           className="input"
-          placeholder={meta.placeholder}
+          placeholder={googleNovo ? 'Cole aqui o link do comércio no Google Maps' : meta.placeholder}
           inputMode={tipo === 'whatsapp' ? 'tel' : 'url'}
           autoComplete="off"
           required
           aria-describedby="destino-ajuda destino-previa"
         />
-        <p id="destino-ajuda" className="hint">{meta.help}</p>
+        <p id="destino-ajuda" className="hint">{googleNovo ? 'O link do Maps vira sozinho o link das estrelas. Também aceita o link "Pedir avaliações" e o Place ID.' : meta.help}</p>
       </div>
 
       {tipo === 'whatsapp' && (

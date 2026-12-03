@@ -11,8 +11,8 @@ export interface DestinoMeta {
 export const DESTINOS: Record<DestinoTipo, DestinoMeta> = {
   google_reviews: {
     label: 'Google',
-    placeholder: 'Cole aqui o link do comércio no Google Maps',
-    help: 'O link do Maps vira sozinho o link das estrelas. Também aceita o link "Pedir avaliações" e o Place ID.',
+    placeholder: 'https://g.page/r/XXXXXXXX/review  ou  Place ID (ChIJ...)',
+    help: 'No Perfil da Empresa no Google, use "Pedir avaliações" e copie o link. Também aceita o Place ID.',
   },
   instagram: {
     label: 'Instagram',
@@ -84,7 +84,7 @@ export function apenasDigitos(v: string) {
 }
 
 /** Converte o que o administrador digitou na URL final de redirecionamento. */
-export function montarDestinoUrl(tipo: DestinoTipo, valor: string, mensagem?: string): string {
+export function montarDestinoUrl(tipo: DestinoTipo, valor: string, mensagem?: string, cadastroNovo = false): string {
   const v = valor.trim();
   if (!v) throw new DestinoInvalido('Informe o destino.');
 
@@ -93,6 +93,8 @@ export function montarDestinoUrl(tipo: DestinoTipo, valor: string, mensagem?: st
       if (/^ChIJ[\w-]{10,}$/.test(v)) {
         return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(v)}`;
       }
+      // Placa já configurada segue as regras de sempre; a conversão é só para cadastro novo.
+      if (!cadastroNovo) return validarHttps(v);
       const id = placeIdDoLink(v);
       if (id) return `https://search.google.com/local/writereview?placeid=${id}`;
       if (ehLinkGoogleSemEstrelas(v)) {
@@ -122,9 +124,9 @@ export function montarDestinoUrl(tipo: DestinoTipo, valor: string, mensagem?: st
 }
 
 /** Tenta montar a URL sem lançar erro (para prévia na interface). */
-export function previaDestino(tipo: DestinoTipo, valor: string, mensagem?: string) {
+export function previaDestino(tipo: DestinoTipo, valor: string, mensagem?: string, cadastroNovo = false) {
   try {
-    return { url: montarDestinoUrl(tipo, valor, mensagem), erro: null as string | null };
+    return { url: montarDestinoUrl(tipo, valor, mensagem, cadastroNovo), erro: null as string | null };
   } catch (e) {
     return { url: null, erro: e instanceof Error ? e.message : 'Destino inválido.' };
   }

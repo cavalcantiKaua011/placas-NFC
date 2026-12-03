@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { acaoAdmin, NaoAutorizado } from '@/lib/auth';
 import { analisarListaCodigos, normalizarCodigo } from '@/lib/codigo';
 import { DestinoInvalido, isDestinoTipo, montarDestinoUrl } from '@/lib/destino';
+import { placeIdDoLink } from '@/lib/google-link';
 import { DEMO_COOKIE } from '@/lib/demo-cookie';
 import { isDemo } from '@/lib/env';
 import { onlyDigits, parseBRL } from '@/lib/format';
@@ -62,15 +63,14 @@ async function garantirSemDuplicado(repo: Repo, dados: ClienteDados, ignorarId?:
   }
 }
 
-function lerDestino(fd: FormData, atual: { destino_tipo: string | null; destino_valor: string | null; destino_url: string | null }) {
+function lerDestino(fd: FormData, atual: { destino_url: string | null }) {
   const tipo = fd.get('destino_tipo');
   if (!isDestinoTipo(tipo)) throw new DestinoInvalido('Escolha o tipo de destino.');
-  const valor = texto(fd, 'destino_valor', 2048);
-  // Destino Google que não mudou fica como está: placas antigas nunca são convertidas nem recusadas.
-  if (tipo === 'google_reviews' && tipo === atual.destino_tipo && valor === atual.destino_valor && atual.destino_url) {
-    return { tipo, valor, url: atual.destino_url };
-  }
-  const url = montarDestinoUrl(tipo, valor, texto(fd, 'mensagem', 500));
+  let valor = texto(fd, 'destino_valor', 2048);
+  // Guarda o Place ID, e não o link do Maps: salvar de novo gera sempre o mesmo destino.
+  const id = tipo === 'google_reviews' ? placeIdDoLink(valor) : null;
+  if (id && (!atual.destino_url || atual.destino_url === montarDestinoUrl('google_reviews', id))) valor = id;
+  const url = montarDestinoUrl(tipo, valor, texto(fd, 'mensagem', 500), !atual.destino_url);
   return { tipo, valor, url };
 }
 

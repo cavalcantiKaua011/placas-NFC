@@ -27,8 +27,27 @@ describe('placa que já funciona', () => {
     expect(b.error).toBeUndefined();
     expect(repo.configurar.mock.calls[0][1].destino.url).toBe(url);
   });
-  it('link novo não identificado é recusado sem gravar', async () => {
+  it('placa configurada nunca usa a conversão nova', async () => {
     repo.obterPlaquinha.mockResolvedValue(placa(ANTIGOS[3]));
+    const url = 'https://maps.google.com/?q=Loja&ftid=0x6b12ae37b47f5b37:0x8eaddfcd1b32ca52';
+    await salvarDestino({}, fd({ id: 'p1', destino_tipo: 'google_reviews', destino_valor: url }));
+    expect(repo.salvarDestino.mock.calls[0][1].url).toBe(url);
+  });
+  it('cadastro novo salvo de novo mantém o link das estrelas', async () => {
+    const link = 'https://maps.google.com/?q=Loja&ftid=0x6b12ae37b47f5b37:0x8eaddfcd1b32ca52';
+    const base = { ...placa(''), destino_tipo: null, destino_valor: null, destino_url: null };
+    repo.obterPlaquinha.mockResolvedValue(base);
+    await salvarDestino({}, fd({ id: 'p1', destino_tipo: 'google_reviews', destino_valor: link }));
+    const d = repo.salvarDestino.mock.calls[0][1];
+    expect(d.url).toContain('writereview?placeid=ChIJ');
+    repo.obterPlaquinha.mockResolvedValue({ ...base, destino_tipo: d.tipo, destino_valor: d.valor, destino_url: d.url });
+    for (const v of [d.valor, link]) {
+      await salvarDestino({}, fd({ id: 'p1', destino_tipo: 'google_reviews', destino_valor: v }));
+      expect(repo.salvarDestino.mock.lastCall![1].url).toBe(d.url);
+    }
+  });
+  it('cadastro novo: link não identificado é recusado sem gravar', async () => {
+    repo.obterPlaquinha.mockResolvedValue({ ...placa(ANTIGOS[3]), status: 'aguardando', destino_tipo: null, destino_valor: null, destino_url: null });
     const r = await salvarDestino({}, fd({ id: 'p1', destino_tipo: 'google_reviews', destino_valor: ANTIGOS[1] }));
     expect(r.error).toBeTruthy();
     expect(repo.salvarDestino).not.toHaveBeenCalled();

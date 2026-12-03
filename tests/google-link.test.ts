@@ -33,11 +33,11 @@ describe('link do Google Maps', () => {
     expect(ehLinkCurtoMaps('http://maps.app.goo.gl/x')).toBe(false);
   });
   it('destino: converte, recusa o que não identifica e mantém o link oficial', () => {
-    expect(montarDestinoUrl('google_reviews', CHEIO)).toBe(`https://search.google.com/local/writereview?placeid=${ID}`);
+    expect(montarDestinoUrl('google_reviews', CHEIO, '', true)).toBe(`https://search.google.com/local/writereview?placeid=${ID}`);
     for (const v of ['https://maps.app.goo.gl/abc', 'maps.app.goo.gl/abc', 'https://www.google.com/maps/search/padaria', 'https://share.google/abc', 'https://g.co/kgs/abc', 'https://www.google.com/search?q=padaria']) {
-      expect(() => montarDestinoUrl('google_reviews', v)).toThrow(DestinoInvalido);
+      expect(() => montarDestinoUrl('google_reviews', v, '', true)).toThrow(DestinoInvalido);
     }
-    expect(montarDestinoUrl('google_reviews', 'https://g.page/r/ABC/review')).toBe('https://g.page/r/ABC/review');
+    expect(montarDestinoUrl('google_reviews', 'https://g.page/r/ABC/review', '', true)).toBe('https://g.page/r/ABC/review');
   });
   it('link curto segue só o Google', async () => {
     const f = vi.fn(async () => new Response(null, { status: 302, headers: { location: CHEIO } }));
