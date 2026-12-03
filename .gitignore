@@ -11,3 +11,6 @@ npm-debug.log*
 
 # Supabase CLI (estado local, não versionar)
 supabase/.temp/
+
+# Operações no banco com dados reais (só no Drive, nunca no GitHub)
+supabase/operacoes/
