@@ -13,14 +13,7 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
   const [semChave, setSemChave] = useState(false);
   const [buscando, setBuscando] = useState(false);
 
-  const [mapa, setMapa] = useState('');
   const termo = q.trim();
-
-  // Só mostra o mapa quando a pessoa para de digitar.
-  useEffect(() => {
-    const t = setTimeout(() => setMapa(termo.length >= 3 ? termo : ''), 900);
-    return () => clearTimeout(t);
-  }, [termo]);
 
   async function colar() {
     try {
@@ -29,7 +22,7 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
       setErro('');
       onColar(v.slice(0, 2048));
     } catch {
-      setErro('O navegador não liberou a colagem. Use Ctrl+V no campo abaixo.');
+      setErro('O navegador não liberou a colagem. Cole no campo abaixo.');
     }
   }
 
@@ -78,22 +71,11 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
         />
         {buscando && <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin text-zinc-400" aria-hidden />}
       </div>
-      {mapa && (
-        <iframe
-          key={mapa}
-          title="Google Maps"
-          src={`https://www.google.com/maps?q=${encodeURIComponent(mapa)}&hl=pt-BR&output=embed`}
-          className="mt-2 h-72 w-full rounded-lg border border-line"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-        />
-      )}
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {termo.length >= 3 && (
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-secondary h-11"
             onClick={() =>
               window.open(
                 `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(termo)}`,
@@ -102,14 +84,18 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
               )
             }
           >
-            <MapPin className="h-4 w-4" aria-hidden /> Abrir janela do Google Maps
+            <MapPin className="h-4 w-4" aria-hidden /> Abrir Google Maps
           </button>
         )}
-        <button type="button" className="btn-secondary" onClick={colar}>
+        <button type="button" className="btn-secondary h-11" onClick={colar}>
           <ClipboardPaste className="h-4 w-4" aria-hidden /> Colar link
         </button>
       </div>
-      <p className="hint">Confira no mapa, abra a janela, copie o link do comércio e clique em Colar link.</p>
+      <ol className="hint list-decimal space-y-0.5 pl-4">
+        <li>Abra o Google Maps e toque na loja certa.</li>
+        <li>Compartilhar &gt; Plaquinha, ou copie o link.</li>
+        <li>Se copiou, volte e toque em Colar link.</li>
+      </ol>
       <div aria-live="polite">
         {erro && <p className="mt-2 text-xs text-amber-300">{erro}</p>}
         {exemplo && lugares && <p className="mt-2 text-xs text-amber-300">Demonstração: resultados de exemplo, sem consultar o Google.</p>}

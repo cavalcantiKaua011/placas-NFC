@@ -1,12 +1,13 @@
 import { paginaAdmin } from '@/lib/auth';
 import { normalizarCodigo } from '@/lib/codigo';
+import { linkCompartilhado } from '@/lib/google-link';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ConfigurarWizard } from '@/components/painel/ConfigurarWizard';
 
 export const metadata = { title: 'Configurar plaquinha' };
 export const dynamic = 'force-dynamic';
 
-export default async function ConfigurarPage({ searchParams }: { searchParams: { codigo?: string } }) {
+export default async function ConfigurarPage({ searchParams }: { searchParams: { codigo?: string; link?: string | string[] } }) {
   const { repo, demo } = await paginaAdmin();
   const clientes = await repo.listarClientes();
   return (
@@ -18,6 +19,8 @@ export default async function ConfigurarPage({ searchParams }: { searchParams: {
       <ConfigurarWizard
         clientes={clientes.map((c) => ({ id: c.id, nome_empresa: c.nome_empresa }))}
         codigoInicial={normalizarCodigo(searchParams.codigo) ?? ''}
+        linkInicial={linkCompartilhado(searchParams.link)}
+        linkIgnorado={Boolean(searchParams.link) && !linkCompartilhado(searchParams.link)}
         demo={demo}
       />
     </div>

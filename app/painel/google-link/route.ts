@@ -14,8 +14,8 @@ export async function GET(request: NextRequest) {
   const link = (request.nextUrl.searchParams.get('link') ?? '').slice(0, 2048);
   if (!ehLinkCurtoMaps(link)) return json({ error: 'Link inválido.' }, 400);
   try {
-    const placeId = await resolverLinkCurto(link);
-    return placeId ? json({ placeId }) : json({ error: 'Não identifiquei o comércio neste link. Copie o link completo da barra de endereço do Maps.' });
+    const achado = await resolverLinkCurto(link);
+    return achado ? json(achado) : json({ error: 'Não identifiquei o comércio neste link. Copie o link completo da barra de endereço do Maps.' });
   } catch {
     return json({ error: 'O Google não respondeu. Apague o link e cole de novo.' }, 502);
   }

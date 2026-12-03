@@ -32,10 +32,15 @@ function Passo({ n, titulo, ativo, children }: { n: number; titulo: string; ativ
 export function ConfigurarWizard({
   clientes,
   codigoInicial,
+  linkInicial = '',
+  linkIgnorado = false,
   demo,
 }: {
   clientes: { id: string; nome_empresa: string }[];
   codigoInicial: string;
+  /** Link de comércio vindo do Compartilhar do Google Maps. Só preenche o campo: nada é salvo sozinho. */
+  linkInicial?: string;
+  linkIgnorado?: boolean;
   demo: boolean;
 }) {
   const [entrada, setEntrada] = useState(codigoInicial);
@@ -124,6 +129,16 @@ export function ConfigurarWizard({
 
   return (
     <div className="space-y-4" key={chave}>
+      {linkIgnorado && (
+        <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
+          Não reconheci o link recebido. No Google Maps, abra a loja e compartilhe de novo, ou cole o link no passo 3.
+        </p>
+      )}
+      {linkInicial && (
+        <p role="status" className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2.5 text-sm text-zinc-50">
+          Loja recebida do Google Maps. Use “Escanear QR com a câmera” ou digite o código. Nada é salvo até você confirmar.
+        </p>
+      )}
       <Passo n={1} titulo="Localizar a plaquinha" ativo>
         <form
           className="flex flex-col gap-2 sm:flex-row"
@@ -248,6 +263,7 @@ export function ConfigurarWizard({
             <CamposDestino
               key={`${p?.id ?? 'vazio'}-${leitura}`}
               exigirEscolha={trocando}
+              linkInicial={linkInicial}
               tipoInicial={(p?.destino_tipo as DestinoTipo | null) ?? null}
               valorInicial={p?.destino_valor ?? null}
               urlInicial={p?.destino_url ?? null}

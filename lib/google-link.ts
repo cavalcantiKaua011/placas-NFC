@@ -81,3 +81,10 @@ export function placeIdDoLink(v: string): string | null {
   const ids = new Set([...caminho.matchAll(/!1s(0x[0-9a-f]{1,16}):(0x[0-9a-f]{1,16})(?![0-9a-f])/gi)].map((m) => placeIdDoPar(m[1], m[2])));
   return ids.size === 1 ? [...ids][0] : null;
 }
+
+/** Acha o link do Maps no texto compartilhado pelo celular (pode vir com nome e endereço junto). */
+export function linkCompartilhado(texto: unknown): string {
+  if (typeof texto !== 'string') return '';
+  const urls = texto.slice(0, 4000).match(/https:\/\/[^\s"<>]+/gi) ?? [];
+  return urls.map((u) => u.replace(/[.,;:)']+$/, '')).find((u) => u.length <= 2048 && (ehLinkCurtoMaps(u) || ehLinkMaps(u))) ?? '';
+}

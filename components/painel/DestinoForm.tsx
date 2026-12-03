@@ -25,18 +25,20 @@ export function CamposDestino({
   tipoInicial,
   valorInicial,
   urlInicial,
+  linkInicial = '',
   exigirEscolha = false,
   onEditando,
 }: {
   tipoInicial: DestinoTipo | null;
   valorInicial: string | null;
   urlInicial: string | null;
+  linkInicial?: string;
   /** Troca de cliente: obriga a escolher entre manter e trocar o destino. */
   exigirEscolha?: boolean;
   onEditando?: (editando: boolean) => void;
 }) {
-  const [tipo, setTipo] = useState<DestinoTipo>(tipoInicial ?? 'google_reviews');
-  const [valor, setValor] = useState(tipoInicial ? valorInicial ?? '' : '');
+  const [tipo, setTipo] = useState<DestinoTipo>(linkInicial && !urlInicial ? 'google_reviews' : tipoInicial ?? 'google_reviews');
+  const [valor, setValor] = useState(urlInicial ? valorInicial ?? '' : linkInicial || (tipoInicial ? valorInicial ?? '' : ''));
   const [mensagem, setMensagem] = useState(tipoInicial === 'whatsapp' ? mensagemDoWhatsapp(urlInicial) : '');
   const [lugar, setLugar] = useState<Lugar | null>(null);
   const meta = DESTINOS[tipo];
@@ -53,7 +55,14 @@ export function CamposDestino({
 
   function escolher(a: '' | 'manter' | 'trocar') {
     setAcao(a);
-    if (a === 'trocar') return;
+    if (a === 'trocar') {
+      if (linkInicial) {
+        setTipo('google_reviews');
+        setValor(linkInicial);
+        setLugar(null);
+      }
+      return;
+    }
     setTipo(tipoInicial ?? 'google_reviews');
     setValor(valorInicial ?? '');
     setMensagem(tipoInicial === 'whatsapp' ? mensagemDoWhatsapp(urlInicial) : '');
@@ -76,7 +85,10 @@ export function CamposDestino({
       .then((r) => r.json())
       .then((d) => {
         if (ctrl.signal.aborted) return;
-        if (d.placeId) setValor(d.placeId);
+        if (d.placeId) {
+          setValor(d.placeId);
+          setLugar(d.nome ? { placeId: d.placeId, nome: d.nome, endereco: '' } : null);
+        }
         else setErroLink(d.error ?? '');
       })
       .catch(() => {
@@ -98,6 +110,11 @@ export function CamposDestino({
         <div className="rounded-lg border border-line bg-bg px-3 py-2.5 text-sm">
           <p className="text-xs text-zinc-400">Destino atual{tipoInicial ? ` (${DESTINOS[tipoInicial].label})` : ''}</p>
           <p className="break-all font-mono text-xs text-zinc-200">{urlInicial}</p>
+          {linkInicial && acao !== 'trocar' && (
+            <p role="alert" className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-sm text-amber-200">
+              A loja recebida do Google Maps ainda <strong>não</strong> será usada. Toque em “Trocar destino” para usá-la.
+            </p>
+          )}
           {exigirEscolha ? (
             <fieldset className="mt-3 space-y-2">
               <legend className="mb-2 text-amber-200">O cliente vai mudar. E o destino?</legend>
@@ -132,9 +149,10 @@ export function CamposDestino({
                 type="button"
                 aria-pressed={sel}
                 onClick={() => {
+                  if (t === tipo) return;
                   setTipo(t);
                   setLugar(null);
-                  setValor(t === tipoInicial ? valorInicial ?? '' : '');
+                  setValor(t === 'google_reviews' && linkInicial ? linkInicial : t === tipoInicial ? valorInicial ?? '' : '');
                 }}
                 className={`flex flex-col items-center gap-1.5 rounded-lg border px-1 py-3 text-xs transition ${
                   sel ? 'border-accent/60 bg-accent-soft text-zinc-50' : 'border-line bg-bg text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
@@ -163,7 +181,7 @@ export function CamposDestino({
       {nome && (
         <p className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-zinc-50">
           {nome}
-          <span className="block text-xs text-zinc-400">{lugar?.endereco ?? 'Confira em "Testar link" antes de salvar.'}</span>
+          <span className="block text-xs text-zinc-400">{lugar?.endereco || 'Confira em "Testar link" antes de salvar.'}</span>
         </p>
       )}
 

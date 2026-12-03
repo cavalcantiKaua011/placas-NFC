@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ehLinkCurtoMaps, placeIdDoLink, placeIdDoPar } from '@/lib/google-link';
+import { ehLinkCurtoMaps, linkCompartilhado, placeIdDoLink, placeIdDoPar } from '@/lib/google-link';
 import { resolverLinkCurto } from '@/lib/google-link-curto';
+import { destinoSeguro } from '@/lib/destino-login';
 import { DestinoInvalido, montarDestinoUrl } from '@/lib/destino';
 
 const A = '0x6b12ae37b47f5b37', B = '0x8eaddfcd1b32ca52', ID = 'ChIJN1t_tDeuEmsRUsoyG83frY4';
@@ -39,10 +40,24 @@ describe('link do Google Maps', () => {
     }
     expect(montarDestinoUrl('google_reviews', 'https://g.page/r/ABC/review')).toBe('https://g.page/r/ABC/review');
   });
+  it('texto compartilhado: separa o link e ignora o que não é do Maps', () => {
+    expect(linkCompartilhado('Loja X\nRua A, 10\nhttps://maps.app.goo.gl/abc?g_st=ic')).toBe('https://maps.app.goo.gl/abc?g_st=ic');
+    expect(linkCompartilhado(CHEIO)).toBe(CHEIO);
+    const comApostrofo = CHEIO.replace('/place/', "/place/D'Avila+");
+    expect(linkCompartilhado(comApostrofo)).toBe(comApostrofo);
+    expect(linkCompartilhado('(https://maps.app.goo.gl/abc).')).toBe('https://maps.app.goo.gl/abc');
+    for (const v of ['', undefined, ['x'], 'javascript:alert(1)', 'https://golpe.net/maps', 'http://maps.app.goo.gl/a']) expect(linkCompartilhado(v)).toBe('');
+  });
+  it('login devolve ao painel com o link recebido', () => {
+    const n = `/painel/configurar?link=${encodeURIComponent(CHEIO)}`;
+    expect(destinoSeguro(n)).toBe(n);
+    for (const q of ['Loja%20(Centro)', 'Loja...X', 'https://maps.app.goo.gl/a?g_st=ic']) expect(destinoSeguro(`/painel/configurar?link=${q}`)).toBe(`/painel/configurar?link=${q}`);
+    for (const v of ['//x.com', 'https://x.com', '/painel/..//x', '/painel//x', '/painel/../r', '/painel\\x', '/painelx', '/painel?a=\\x', '/painel?a= b', '/r/AAAA']) expect(destinoSeguro(v)).toBe('/painel');
+  });
   it('link curto segue só o Google', async () => {
     const f = vi.fn(async () => new Response(null, { status: 302, headers: { location: CHEIO } }));
     vi.stubGlobal('fetch', f);
-    expect(await resolverLinkCurto('https://maps.app.goo.gl/abc')).toBe(ID);
+    expect(await resolverLinkCurto('https://maps.app.goo.gl/abc')).toEqual({ placeId: ID, nome: 'Loja' });
     const g = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/' } }));
     vi.stubGlobal('fetch', g);
     expect(await resolverLinkCurto('https://maps.app.goo.gl/abc')).toBeNull();
