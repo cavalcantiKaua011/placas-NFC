@@ -27,6 +27,7 @@ export function VinculoForm({
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="cliente_visto" value={clienteAtual?.id ?? ''} />
       <div>
         <label className="label" htmlFor="cliente_id">Cliente vinculado</label>
         <select id="cliente_id" name="cliente_id" className="input" value={selecionado} onChange={(e) => setSelecionado(e.target.value)}>
@@ -45,9 +46,9 @@ export function VinculoForm({
 
       {trocando && (
         <label className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
-          <input type="checkbox" name="confirmar_troca" value="1" required className="mt-0.5 accent-amber-400" />
+          <input key={selecionado} type="checkbox" name="confirmar_troca" value="1" required className="mt-0.5 accent-amber-400" />
           <span>
-            Confirmo que esta plaquinha deixará de pertencer a <strong>{clienteAtual?.nome}</strong>.
+            Confirmo que esta plaquinha deixará de pertencer a <strong>{clienteAtual?.nome}</strong>. O destino continua o mesmo; para mudá-lo, use “Trocar destino”.
           </span>
         </label>
       )}

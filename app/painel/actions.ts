@@ -54,23 +54,38 @@ function lerCliente(fd: FormData, prefixo = ''): ClienteDados {
   return { nome_empresa: nome, responsavel, whatsapp, observacoes };
 }
 
-async function garantirSemDuplicado(repo: Repo, dados: ClienteDados, ignorarId?: string) {
-  const dup = await repo.clienteDuplicado(dados, ignorarId);
-  if (dup) {
-    throw new ErroDeNegocio(
-      `Já existe um cliente com esse nome ou WhatsApp: "${dup.nome_empresa}". Selecione o cliente existente.`,
-    );
+class ClienteRepetido extends ErroDeNegocio {
+  constructor(readonly cliente: { id: string; nome_empresa: string }) {
+    super(`Já existe um cliente com esse nome ou WhatsApp: "${cliente.nome_empresa}". Selecione o cliente existente.`);
   }
 }
 
-function lerDestino(fd: FormData, atual: { destino_url: string | null }) {
+async function garantirSemDuplicado(repo: Repo, dados: ClienteDados, ignorarId?: string) {
+  const dup = await repo.clienteDuplicado(dados, ignorarId);
+  if (dup) {
+    throw new ClienteRepetido({ id: dup.id, nome_empresa: dup.nome_empresa });
+  }
+}
+
+/** Recusa salvar com a tela desatualizada (placa alterada em outra aba ou celular). */
+function conferirTela(fd: FormData, campo: 'destino_visto' | 'cliente_visto', atual: string | null) {
+  if (String(fd.get(campo) ?? '') !== (atual ?? '')) {
+    throw new ErroDeNegocio('Esta plaquinha mudou em outra tela. Recarregue a página e confira antes de salvar. Nada foi alterado.');
+  }
+}
+
+/** Destino a gravar, ou null para NÃO tocar no destino atual. Só troca com o pedido explícito "trocar". */
+function lerDestino(fd: FormData, atual: { destino_tipo: string | null; destino_valor: string | null; destino_url: string | null }) {
+  conferirTela(fd, 'destino_visto', atual.destino_url);
+  if (atual.destino_url && fd.get('destino_acao') !== 'trocar') return null;
   const tipo = fd.get('destino_tipo');
   if (!isDestinoTipo(tipo)) throw new DestinoInvalido('Escolha o tipo de destino.');
   let valor = texto(fd, 'destino_valor', 2048);
+  if (tipo === 'google_reviews' && atual.destino_url && tipo === atual.destino_tipo && valor === atual.destino_valor) return null;
+  const url = montarDestinoUrl(tipo, valor, texto(fd, 'mensagem', 500));
+  if (url === atual.destino_url && tipo === atual.destino_tipo) return null;
   // Guarda o Place ID, e não o link do Maps: salvar de novo gera sempre o mesmo destino.
-  const id = tipo === 'google_reviews' ? placeIdDoLink(valor) : null;
-  if (id && (!atual.destino_url || atual.destino_url === montarDestinoUrl('google_reviews', id))) valor = id;
-  const url = montarDestinoUrl(tipo, valor, texto(fd, 'mensagem', 500), !atual.destino_url);
+  if (tipo === 'google_reviews') valor = placeIdDoLink(valor) ?? valor;
   return { tipo, valor, url };
 }
 
@@ -158,7 +173,8 @@ export async function consultarCodigo(entrada: string): Promise<ConsultaCodigo> 
 }
 
 export interface ResultadoConfiguracao extends ActionState {
-  resultado?: { id: string; codigo_publico: string; url_publica: string; destino_url: string; cliente: string };
+  repetido?: { id: string; nome_empresa: string };
+  resultado?: { id: string; codigo_publico: string; url_publica: string; destino_url: string; destino_mantido: boolean; cliente: string };
 }
 
 /** Passo final do fluxo: vincula cliente, define destino e ativa. */
@@ -170,6 +186,7 @@ export async function configurarPlaquinha(_: ResultadoConfiguracao, fd: FormData
     if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
 
     // Valida tudo antes de gravar qualquer coisa.
+    conferirTela(fd, 'cliente_visto', p.cliente_id);
     const destino = lerDestino(fd, p);
     const modo = fd.get('cliente_modo') === 'novo' ? 'novo' : 'existente';
     let clienteId: string;
@@ -195,8 +212,23 @@ export async function configurarPlaquinha(_: ResultadoConfiguracao, fd: FormData
       );
     }
 
-    // Cliente, destino e ativação numa única operação no banco: ou grava tudo, ou nada.
-    await repo.configurar(id, { clienteId: novoCliente ? null : clienteId, novoCliente, destino });
+    if (trocandoCliente && p.destino_url) {
+      const acao = fd.get('destino_acao');
+      if (acao !== 'manter' && acao !== 'trocar') throw new ErroDeNegocio('Escolha se o destino atual será mantido ou trocado.');
+      if (acao === 'trocar' && !destino) throw new ErroDeNegocio('O destino informado é igual ao atual. Informe o novo ou escolha manter.');
+    }
+
+    // Com destino novo: cliente, destino e ativação numa única operação no banco, ou grava tudo, ou nada.
+    if (destino) {
+      await repo.configurar(id, { clienteId: novoCliente ? null : clienteId, novoCliente, destino });
+    } else {
+      // Destino mantido: nenhuma gravação passa perto da configuração de destino.
+      if (novoCliente) clienteId = (await repo.criarCliente(novoCliente)).id;
+      if (clienteId !== p.cliente_id) await repo.vincularCliente(id, clienteId);
+      if (p.status !== 'ativa') await repo.alterarStatus(id, 'ativa');
+    }
+    // Mostra o que ficou gravado de verdade, não o que foi digitado.
+    const gravada = await repo.obterPlaquinha(id).catch(() => null);
 
     atualizarTelas();
     return {
@@ -205,11 +237,14 @@ export async function configurarPlaquinha(_: ResultadoConfiguracao, fd: FormData
         id,
         codigo_publico: p.codigo_publico,
         url_publica: urlPublica(getSiteUrl(), p.codigo_publico),
-        destino_url: destino.url,
-        cliente: clienteNome,
+        destino_url: gravada?.destino_url ?? destino?.url ?? p.destino_url ?? '',
+        destino_mantido: !destino,
+        cliente: gravada?.nome_empresa ?? clienteNome,
       },
     };
   } catch (e) {
+    if (e instanceof ClienteRepetido) atualizarTelas(); // o cliente pode ser novo para esta tela
+    if (e instanceof ClienteRepetido) return { error: e.message, repetido: e.cliente };
     return { error: mensagemDeErro(e) };
   }
 }
@@ -220,7 +255,9 @@ export async function salvarDestino(_: ActionState, fd: FormData): Promise<Actio
     const id = texto(fd, 'id', 64);
     const p = await repo.obterPlaquinha(id);
     if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
-    await repo.salvarDestino(id, lerDestino(fd, p));
+    const destino = lerDestino(fd, p);
+    if (!destino) throw new ErroDeNegocio('Nada foi alterado: o destino continua o mesmo.');
+    await repo.salvarDestino(id, destino);
     let msg = 'Destino salvo.';
     if (p.status === 'aguardando') {
       await repo.alterarStatus(id, 'ativa');
@@ -239,6 +276,7 @@ export async function vincularCliente(_: ActionState, fd: FormData): Promise<Act
     const id = texto(fd, 'id', 64);
     const p = await repo.obterPlaquinha(id);
     if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
+    conferirTela(fd, 'cliente_visto', p.cliente_id);
     const clienteId = texto(fd, 'cliente_id', 64) || null;
     if (clienteId && !(await repo.obterCliente(clienteId))) throw new ErroDeNegocio('Cliente não encontrado.');
     if (p.cliente_id && clienteId !== p.cliente_id && fd.get('confirmar_troca') !== '1') {

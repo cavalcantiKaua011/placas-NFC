@@ -25,10 +25,15 @@ export function CamposDestino({
   tipoInicial,
   valorInicial,
   urlInicial,
+  exigirEscolha = false,
+  onEditando,
 }: {
   tipoInicial: DestinoTipo | null;
   valorInicial: string | null;
   urlInicial: string | null;
+  /** Troca de cliente: obriga a escolher entre manter e trocar o destino. */
+  exigirEscolha?: boolean;
+  onEditando?: (editando: boolean) => void;
 }) {
   const [tipo, setTipo] = useState<DestinoTipo>(tipoInicial ?? 'google_reviews');
   const [valor, setValor] = useState(tipoInicial ? valorInicial ?? '' : '');
@@ -38,9 +43,22 @@ export function CamposDestino({
   const [resolvendo, setResolvendo] = useState(false);
   const [erroLink, setErroLink] = useState('');
   const campo = useRef<HTMLInputElement>(null);
-  // Pesquisa e conversão só em placa ainda sem destino; as já configuradas seguem como sempre.
-  const novo = !urlInicial;
-  const googleNovo = novo && tipo === 'google_reviews';
+  // Placa configurada abre travada: o destino só muda depois de "Trocar destino".
+  const [acao, setAcao] = useState<'' | 'manter' | 'trocar'>('');
+  const editando = !urlInicial || acao === 'trocar';
+  const googleNovo = editando && tipo === 'google_reviews';
+  const inalterado = Boolean(urlInicial) && tipo === 'google_reviews' && tipo === tipoInicial && valor === valorInicial;
+
+  useEffect(() => onEditando?.(editando), [editando, onEditando]);
+
+  function escolher(a: '' | 'manter' | 'trocar') {
+    setAcao(a);
+    if (a === 'trocar') return;
+    setTipo(tipoInicial ?? 'google_reviews');
+    setValor(valorInicial ?? '');
+    setMensagem(tipoInicial === 'whatsapp' ? mensagemDoWhatsapp(urlInicial) : '');
+    setLugar(null);
+  }
 
   // Impede salvar antes de o link curto ser identificado.
   useEffect(() => {
@@ -51,7 +69,7 @@ export function CamposDestino({
   useEffect(() => {
     setResolvendo(false);
     setErroLink('');
-    if (!googleNovo || !ehLinkCurtoMaps(valor)) return;
+    if (!googleNovo || inalterado || !ehLinkCurtoMaps(valor)) return;
     const ctrl = new AbortController();
     setResolvendo(true);
     fetch(`/painel/google-link?link=${encodeURIComponent(valor.trim())}`, { signal: ctrl.signal })
@@ -68,13 +86,39 @@ export function CamposDestino({
         if (!ctrl.signal.aborted) setResolvendo(false);
       });
     return () => ctrl.abort();
-  }, [valor, googleNovo]);
+  }, [valor, googleNovo, inalterado]);
 
-  const previa = valor.trim() ? previaDestino(tipo, valor, mensagem, novo) : null;
+  const previa = inalterado ? { url: urlInicial, erro: null } : valor.trim() ? previaDestino(tipo, valor, mensagem) : null;
   const nome = googleNovo ? lugar?.nome ?? nomeNoLink(valor) : null;
 
   return (
     <div className="space-y-4">
+      <input type="hidden" name="destino_visto" value={urlInicial ?? ''} />
+      {urlInicial && (
+        <div className="rounded-lg border border-line bg-bg px-3 py-2.5 text-sm">
+          <p className="text-xs text-zinc-400">Destino atual{tipoInicial ? ` (${DESTINOS[tipoInicial].label})` : ''}</p>
+          <p className="break-all font-mono text-xs text-zinc-200">{urlInicial}</p>
+          {exigirEscolha ? (
+            <fieldset className="mt-3 space-y-2">
+              <legend className="mb-2 text-amber-200">O cliente vai mudar. E o destino?</legend>
+              {(['manter', 'trocar'] as const).map((a) => (
+                <label key={a} className="flex items-center gap-2">
+                  <input type="radio" name="destino_acao" value={a} required checked={acao === a} onChange={() => escolher(a)} />
+                  {a === 'manter' ? 'Manter o destino atual' : 'Trocar destino'}
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <>
+              <input type="hidden" name="destino_acao" value={acao === 'trocar' ? 'trocar' : 'manter'} />
+              <button type="button" className="btn-secondary mt-2" onClick={() => escolher(acao === 'trocar' ? '' : 'trocar')}>
+                {acao === 'trocar' ? 'Cancelar troca' : 'Trocar destino'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {editando && (<>
       <input type="hidden" name="destino_tipo" value={tipo} />
       <fieldset>
         <legend className="label">Tipo de destino</legend>
@@ -173,6 +217,7 @@ export function CamposDestino({
           </p>
         )}
       </div>
+      </>)}
     </div>
   );
 }
@@ -189,13 +234,14 @@ export function DestinoForm({
   url: string | null;
 }) {
   const [state, action] = useFormState<ActionState, FormData>(salvarDestino, {});
+  const [editando, setEditando] = useState(!url);
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="id" value={id} />
-      <CamposDestino tipoInicial={tipo} valorInicial={valor} urlInicial={url} />
+      <CamposDestino tipoInicial={tipo} valorInicial={valor} urlInicial={url} onEditando={setEditando} />
       <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
         <FormMessage state={state} />
-        <SubmitButton className="btn-accent sm:ml-auto">Salvar destino</SubmitButton>
+        {editando && <SubmitButton className="btn-accent sm:ml-auto">Salvar destino</SubmitButton>}
       </div>
     </form>
   );

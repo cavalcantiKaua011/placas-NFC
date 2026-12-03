@@ -45,6 +45,7 @@ export function ConfigurarWizard({
   const [clienteId, setClienteId] = useState('');
   const [filtro, setFiltro] = useState('');
   const [state, action] = useFormState<ResultadoConfiguracao, FormData>(configurarPlaquinha, {});
+  const [leitura, setLeitura] = useState(0); // recarrega os campos a cada localização
   const [chave, setChave] = useState(0); // reinicia o formulário
 
   const p: Plaquinha | undefined = consulta?.plaquinha;
@@ -54,10 +55,10 @@ export function ConfigurarWizard({
     startBusca(async () => {
       const r = await consultarCodigo(valor);
       setConsulta(r);
-      if (r.plaquinha?.cliente_id) {
-        setModo('existente');
-        setClienteId(r.plaquinha.cliente_id);
-      }
+      setLeitura((n) => n + 1);
+      // O cliente da placa localizada antes nunca fica selecionado na próxima.
+      if (r.plaquinha) setClienteId(r.plaquinha.cliente_id ?? '');
+      if (r.plaquinha?.cliente_id) setModo('existente');
     });
   }, []);
 
@@ -67,8 +68,10 @@ export function ConfigurarWizard({
 
   const clientesFiltrados = useMemo(() => {
     const t = filtro.trim().toLowerCase();
-    return t ? clientes.filter((c) => c.nome_empresa.toLowerCase().includes(t)) : clientes;
-  }, [clientes, filtro]);
+    // O selecionado continua na lista mesmo fora do filtro: o que aparece é o que será salvo.
+    return t ? clientes.filter((c) => c.id === clienteId || c.nome_empresa.toLowerCase().includes(t)) : clientes;
+  }, [clientes, filtro, clienteId]);
+  const nomeNovo = modo === 'existente' ? clientes.find((c) => c.id === clienteId)?.nome_empresa : null;
 
   const trocando = Boolean(p?.cliente_id && (modo === 'novo' || (clienteId && clienteId !== p.cliente_id)));
 
@@ -99,7 +102,7 @@ export function ConfigurarWizard({
             </dd>
           </div>
           <div className="rounded-lg border border-line bg-bg p-3">
-            <dt className="text-xs text-muted">Redireciona para</dt>
+            <dt className="text-xs text-muted">{r.destino_mantido ? 'Destino mantido, redireciona para' : 'Redireciona para'}</dt>
             <dd className="mt-1 break-all font-mono text-zinc-200">{r.destino_url}</dd>
           </div>
         </dl>
@@ -180,6 +183,7 @@ export function ConfigurarWizard({
 
       <form action={action} className="space-y-4">
         <input type="hidden" name="plaque_id" value={p?.id ?? ''} />
+        <input type="hidden" name="cliente_visto" value={p?.cliente_id ?? ''} />
         <input type="hidden" name="cliente_modo" value={modo} />
 
         <fieldset disabled={!p} className="contents">
@@ -234,15 +238,16 @@ export function ConfigurarWizard({
 
             {trocando && (
               <label className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
-                <input type="checkbox" name="confirmar_troca" value="1" required className="mt-0.5 accent-amber-400" />
-                <span>Confirmo transferir esta plaquinha de <strong>{p?.nome_empresa}</strong> para outro cliente.</span>
+                <input key={`${modo}-${clienteId}`} type="checkbox" name="confirmar_troca" value="1" required className="mt-0.5 accent-amber-400" />
+                <span>Confirmo transferir esta plaquinha de <strong>{p?.nome_empresa}</strong> para <strong>{nomeNovo ?? 'o novo cliente'}</strong>.</span>
               </label>
             )}
           </Passo>
 
           <Passo n={3} titulo="Destino" ativo={Boolean(p)}>
             <CamposDestino
-              key={p?.id ?? 'vazio'}
+              key={`${p?.id ?? 'vazio'}-${leitura}`}
+              exigirEscolha={trocando}
               tipoInicial={(p?.destino_tipo as DestinoTipo | null) ?? null}
               valorInicial={p?.destino_valor ?? null}
               urlInicial={p?.destino_url ?? null}
@@ -251,7 +256,22 @@ export function ConfigurarWizard({
         </fieldset>
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex-1"><FormMessage state={state} /></div>
+          <div className="flex-1">
+            <FormMessage state={state} />
+            {state.repetido && modo === 'novo' && (
+              <button
+                type="button"
+                className="btn-secondary mt-2"
+                onClick={() => {
+                  setFiltro('');
+                  setModo('existente');
+                  setClienteId(state.repetido!.id);
+                }}
+              >
+                Usar {state.repetido.nome_empresa}
+              </button>
+            )}
+          </div>
           <div className="flex gap-2">
             {p && (
               <button type="button" className="btn-ghost" onClick={recomecar}>
