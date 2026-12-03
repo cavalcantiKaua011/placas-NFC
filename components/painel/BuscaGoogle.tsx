@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ClipboardPaste, Loader2, MapPin } from 'lucide-react';
+import { Loader2, MapPin } from 'lucide-react';
 import type { Lugar } from '@/lib/types';
 
 /** Pesquisa o comércio e devolve o escolhido. Espera a pessoa parar de digitar para economizar consultas. */
-export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) => void; onColar: (link: string) => void }) {
+export function BuscaGoogle({ onEscolher }: { onEscolher: (l: Lugar) => void }) {
   const [q, setQ] = useState('');
   const [lugares, setLugares] = useState<Lugar[] | null>(null);
   const [exemplo, setExemplo] = useState(false);
@@ -14,17 +14,6 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
   const [buscando, setBuscando] = useState(false);
 
   const termo = q.trim();
-
-  async function colar() {
-    try {
-      const v = (await navigator.clipboard.readText()).trim();
-      if (!v) throw new Error();
-      setErro('');
-      onColar(v.slice(0, 2048));
-    } catch {
-      setErro('O navegador não liberou a colagem. Cole no campo abaixo.');
-    }
-  }
 
   useEffect(() => {
     setLugares(null);
@@ -71,7 +60,7 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
         />
         {buscando && <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin text-zinc-400" aria-hidden />}
       </div>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-2 grid gap-2">
         {termo.length >= 3 && (
           <button
             type="button"
@@ -87,14 +76,11 @@ export function BuscaGoogle({ onEscolher, onColar }: { onEscolher: (l: Lugar) =>
             <MapPin className="h-4 w-4" aria-hidden /> Abrir Google Maps
           </button>
         )}
-        <button type="button" className="btn-secondary h-11" onClick={colar}>
-          <ClipboardPaste className="h-4 w-4" aria-hidden /> Colar link
-        </button>
       </div>
       <ol className="hint list-decimal space-y-0.5 pl-4">
         <li>Abra o Google Maps e toque na loja certa.</li>
         <li>Compartilhar &gt; Plaquinha, ou copie o link.</li>
-        <li>Se copiou, volte e toque em Colar link.</li>
+        <li>Se copiou, volte e toque em Colar.</li>
       </ol>
       <div aria-live="polite">
         {erro && <p className="mt-2 text-xs text-amber-300">{erro}</p>}

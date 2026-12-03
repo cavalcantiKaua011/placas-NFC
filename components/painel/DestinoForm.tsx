@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useFormState } from 'react-dom';
-import { CheckCircle2, Globe, Instagram, Link2, MessageCircle, Star, UtensilsCrossed, AlertCircle } from 'lucide-react';
+import { CheckCircle2, ClipboardPaste, Globe, Instagram, Link2, MessageCircle, Star, UtensilsCrossed, AlertCircle, X } from 'lucide-react';
 import { salvarDestino } from '@/app/painel/actions';
 import { DESTINOS, DESTINO_TIPOS, mensagemDoWhatsapp, previaDestino } from '@/lib/destino';
-import { ehLinkCurtoMaps, nomeNoLink } from '@/lib/google-link';
+import { ehLinkCurtoMaps, linkCompartilhado, nomeNoLink } from '@/lib/google-link';
 import { BuscaGoogle } from './BuscaGoogle';
 import { SubmitButton } from '@/components/ui/SubmitButton';
 import { FormMessage } from '@/components/ui/FormMessage';
@@ -44,6 +44,8 @@ export function CamposDestino({
   const meta = DESTINOS[tipo];
   const [resolvendo, setResolvendo] = useState(false);
   const [erroLink, setErroLink] = useState('');
+  const [erroColar, setErroColar] = useState('');
+  const pedidoColar = useRef(0); // descarta colagem que chega depois de outra ação
   const campo = useRef<HTMLInputElement>(null);
   // Placa configurada abre travada: o destino só muda depois de "Trocar destino".
   const [acao, setAcao] = useState<'' | 'manter' | 'trocar'>('');
@@ -53,7 +55,13 @@ export function CamposDestino({
 
   useEffect(() => onEditando?.(editando), [editando, onEditando]);
 
+  function cancelarColar() {
+    pedidoColar.current++;
+    setErroColar('');
+  }
+
   function escolher(a: '' | 'manter' | 'trocar') {
+    cancelarColar();
     setAcao(a);
     if (a === 'trocar') {
       if (linkInicial) {
@@ -67,6 +75,33 @@ export function CamposDestino({
     setValor(valorInicial ?? '');
     setMensagem(tipoInicial === 'whatsapp' ? mensagemDoWhatsapp(urlInicial) : '');
     setLugar(null);
+  }
+
+  // Limpar e Colar só mexem no campo da tela; a placa muda apenas ao salvar.
+  function limpar() {
+    cancelarColar();
+    setValor('');
+    setLugar(null);
+    campo.current?.focus();
+  }
+
+  async function colar() {
+    cancelarColar();
+    const n = pedidoColar.current;
+    try {
+      const texto = (await navigator.clipboard.readText()).trim().replace(/[\r\n]+/g, ' ');
+      if (n !== pedidoColar.current) return;
+      if (!texto) return setErroColar('A área de transferência está vazia. Copie o link e tente de novo.');
+      const link = (googleNovo && linkCompartilhado(texto)) || texto;
+      if (link.length > 2048) return setErroColar('O texto copiado é longo demais. Copie só o link.');
+      setValor(link);
+      setLugar(null);
+    } catch {
+      if (n !== pedidoColar.current) return;
+      setErroColar('O celular não liberou a colagem. Toque em Colar de novo e confirme no aviso que aparecer. Se não der, toque em Limpar, segure o campo e escolha Colar.');
+      // Texto antigo selecionado: a colagem manual substitui tudo.
+      campo.current?.select();
+    }
   }
 
   // Impede salvar antes de o link curto ser identificado.
@@ -151,6 +186,7 @@ export function CamposDestino({
                 onClick={() => {
                   if (t === tipo) return;
                   setTipo(t);
+                  cancelarColar();
                   setLugar(null);
                   setValor(t === 'google_reviews' && linkInicial ? linkInicial : t === tipoInicial ? valorInicial ?? '' : '');
                 }}
@@ -168,11 +204,8 @@ export function CamposDestino({
 
       {googleNovo && (
         <BuscaGoogle
-          onColar={(link) => {
-            setLugar(null);
-            setValor(link);
-          }}
           onEscolher={(l) => {
+            cancelarColar();
             setLugar(l);
             setValor(l.placeId);
           }}
@@ -195,6 +228,7 @@ export function CamposDestino({
           onChange={(e) => {
             setValor(e.target.value);
             setLugar(null);
+            cancelarColar();
           }}
           className="input"
           placeholder={googleNovo ? 'Cole aqui o link do comércio no Google Maps' : meta.placeholder}
@@ -203,6 +237,15 @@ export function CamposDestino({
           required
           aria-describedby="destino-ajuda destino-previa"
         />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button type="button" className="btn-secondary h-11" onClick={limpar} disabled={!valor}>
+            <X className="h-4 w-4" aria-hidden /> Limpar
+          </button>
+          <button type="button" className="btn-secondary h-11" onClick={colar}>
+            <ClipboardPaste className="h-4 w-4" aria-hidden /> Colar
+          </button>
+        </div>
+        <p role="status" className="text-xs text-amber-300">{erroColar}</p>
         <p id="destino-ajuda" className="hint">{googleNovo ? 'O link do Maps vira sozinho o link das estrelas. Também aceita o link "Pedir avaliações" e o Place ID.' : meta.help}</p>
       </div>
 
