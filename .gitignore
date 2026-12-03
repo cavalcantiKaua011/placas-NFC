@@ -8,3 +8,6 @@ out
 *.tsbuildinfo
 npm-debug.log*
 .DS_Store
+
+# Supabase CLI (estado local, não versionar)
+supabase/.temp/
