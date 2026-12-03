@@ -123,3 +123,10 @@ export interface ActionState {
   error?: string;
   message?: string;
 }
+
+/** Comércio encontrado na busca do Google. */
+export interface Lugar {
+  placeId: string;
+  nome: string;
+  endereco: string;
+}

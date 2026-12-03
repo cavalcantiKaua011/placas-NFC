@@ -1,4 +1,5 @@
 /** Regras dos destinos. Sem dependências de servidor: usado no navegador (prévia) e no servidor (validação final). */
+import { ehLinkGoogleSemEstrelas, placeIdDoLink } from './google-link';
 import type { DestinoTipo } from './types';
 
 export interface DestinoMeta {
@@ -10,8 +11,8 @@ export interface DestinoMeta {
 export const DESTINOS: Record<DestinoTipo, DestinoMeta> = {
   google_reviews: {
     label: 'Google',
-    placeholder: 'https://g.page/r/XXXXXXXX/review  ou  Place ID (ChIJ...)',
-    help: 'No Perfil da Empresa no Google, use "Pedir avaliações" e copie o link. Também aceita o Place ID.',
+    placeholder: 'Cole aqui o link do comércio no Google Maps',
+    help: 'O link do Maps vira sozinho o link das estrelas. Também aceita o link "Pedir avaliações" e o Place ID.',
   },
   instagram: {
     label: 'Instagram',
@@ -91,6 +92,11 @@ export function montarDestinoUrl(tipo: DestinoTipo, valor: string, mensagem?: st
     case 'google_reviews': {
       if (/^ChIJ[\w-]{10,}$/.test(v)) {
         return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(v)}`;
+      }
+      const id = placeIdDoLink(v);
+      if (id) return `https://search.google.com/local/writereview?placeid=${id}`;
+      if (ehLinkGoogleSemEstrelas(v)) {
+        throw new DestinoInvalido('Não identifiquei o comércio. No Maps, abra a página dele e copie o link completo da barra de endereço.');
       }
       return validarHttps(v);
     }

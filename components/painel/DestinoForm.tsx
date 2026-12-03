@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFormState } from 'react-dom';
 import { CheckCircle2, Globe, Instagram, Link2, MessageCircle, Star, UtensilsCrossed, AlertCircle } from 'lucide-react';
 import { salvarDestino } from '@/app/painel/actions';
 import { DESTINOS, DESTINO_TIPOS, mensagemDoWhatsapp, previaDestino } from '@/lib/destino';
+import { ehLinkCurtoMaps, nomeNoLink } from '@/lib/google-link';
+import { BuscaGoogle } from './BuscaGoogle';
 import { SubmitButton } from '@/components/ui/SubmitButton';
 import { FormMessage } from '@/components/ui/FormMessage';
-import type { ActionState, DestinoTipo } from '@/lib/types';
+import type { ActionState, DestinoTipo, Lugar } from '@/lib/types';
 
 const ICONES: Record<DestinoTipo, React.ComponentType<{ className?: string }>> = {
   google_reviews: Star,
@@ -31,8 +33,43 @@ export function CamposDestino({
   const [tipo, setTipo] = useState<DestinoTipo>(tipoInicial ?? 'google_reviews');
   const [valor, setValor] = useState(tipoInicial ? valorInicial ?? '' : '');
   const [mensagem, setMensagem] = useState(tipoInicial === 'whatsapp' ? mensagemDoWhatsapp(urlInicial) : '');
+  const [lugar, setLugar] = useState<Lugar | null>(null);
   const meta = DESTINOS[tipo];
-  const previa = valor.trim() ? previaDestino(tipo, valor, mensagem) : null;
+  const [resolvendo, setResolvendo] = useState(false);
+  const [erroLink, setErroLink] = useState('');
+  const campo = useRef<HTMLInputElement>(null);
+  const inalterado = tipo === 'google_reviews' && tipo === tipoInicial && valor === valorInicial && Boolean(urlInicial);
+
+  // Impede salvar antes de o link curto ser identificado.
+  useEffect(() => {
+    campo.current?.setCustomValidity(resolvendo ? 'Aguarde: identificando o comércio.' : '');
+  }, [resolvendo]);
+
+  // Link curto do celular (maps.app.goo.gl): o servidor descobre o comércio.
+  useEffect(() => {
+    setResolvendo(false);
+    setErroLink('');
+    if (inalterado || tipo !== 'google_reviews' || !ehLinkCurtoMaps(valor)) return;
+    const ctrl = new AbortController();
+    setResolvendo(true);
+    fetch(`/painel/google-link?link=${encodeURIComponent(valor.trim())}`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((d) => {
+        if (ctrl.signal.aborted) return;
+        if (d.placeId) setValor(d.placeId);
+        else setErroLink(d.error ?? '');
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setErroLink('Não foi possível consultar. Recarregue a página e tente de novo.');
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setResolvendo(false);
+      });
+    return () => ctrl.abort();
+  }, [tipo, valor, inalterado]);
+
+  const previa = inalterado ? { url: urlInicial, erro: null } : valor.trim() ? previaDestino(tipo, valor, mensagem) : null;
+  const nome = tipo === 'google_reviews' ? lugar?.nome ?? nomeNoLink(valor) : null;
 
   return (
     <div className="space-y-4">
@@ -50,6 +87,7 @@ export function CamposDestino({
                 aria-pressed={sel}
                 onClick={() => {
                   setTipo(t);
+                  setLugar(null);
                   setValor(t === tipoInicial ? valorInicial ?? '' : '');
                 }}
                 className={`flex flex-col items-center gap-1.5 rounded-lg border px-1 py-3 text-xs transition ${
@@ -64,13 +102,36 @@ export function CamposDestino({
         </div>
       </fieldset>
 
+      {tipo === 'google_reviews' && (
+        <BuscaGoogle
+          onColar={(link) => {
+            setLugar(null);
+            setValor(link);
+          }}
+          onEscolher={(l) => {
+            setLugar(l);
+            setValor(l.placeId);
+          }}
+        />
+      )}
+      {nome && (
+        <p className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-zinc-50">
+          {nome}
+          <span className="block text-xs text-zinc-400">{lugar?.endereco ?? 'Confira em "Testar link" antes de salvar.'}</span>
+        </p>
+      )}
+
       <div>
-        <label className="label" htmlFor="destino_valor">{meta.label}</label>
+        <label className="label" htmlFor="destino_valor">{tipo === 'google_reviews' ? 'Link do comércio' : meta.label}</label>
         <input
+          ref={campo}
           id="destino_valor"
           name="destino_valor"
           value={valor}
-          onChange={(e) => setValor(e.target.value)}
+          onChange={(e) => {
+            setValor(e.target.value);
+            setLugar(null);
+          }}
           className="input"
           placeholder={meta.placeholder}
           inputMode={tipo === 'whatsapp' ? 'tel' : 'url'}
@@ -97,12 +158,16 @@ export function CamposDestino({
             <span className="min-w-0">
               <span className="text-zinc-500">Vai redirecionar para </span>
               <span className="break-all font-mono text-zinc-200">{previa.url}</span>
+              <a href={previa.url} target="_blank" rel="noopener noreferrer" className="mt-1 block font-medium text-accent underline">
+                Testar link
+              </a>
             </span>
           </p>
         )}
-        {previa?.erro && (
+        {resolvendo && <p className="text-xs text-zinc-400">Identificando o comércio…</p>}
+        {previa?.erro && !resolvendo && (
           <p className="flex items-start gap-2 text-xs text-amber-300">
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {previa.erro}
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {erroLink || previa.erro}
           </p>
         )}
       </div>

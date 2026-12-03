@@ -146,11 +146,12 @@ export class SupabaseRepo implements Repo {
     const { data, error } = await this.db.from('vw_plaquinhas').select('*').eq(coluna, valor).maybeSingle();
     if (error) falha(error, 'carregar plaquinha');
     if (!data) return null;
-    const { data: cfg } = await this.db
+    const { data: cfg, error: erroCfg } = await this.db
       .from('configuracoes')
       .select('destino_valor')
       .eq('plaque_id', data.id)
       .maybeSingle();
+    if (erroCfg) falha(erroCfg, 'carregar destino'); // sem ele não dá para saber se o destino mudou
     return { ...mapPlaquinha(data), destino_valor: cfg?.destino_valor ?? null };
   }
 

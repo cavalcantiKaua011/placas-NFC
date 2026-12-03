@@ -62,10 +62,14 @@ async function garantirSemDuplicado(repo: Repo, dados: ClienteDados, ignorarId?:
   }
 }
 
-function lerDestino(fd: FormData) {
+function lerDestino(fd: FormData, atual: { destino_tipo: string | null; destino_valor: string | null; destino_url: string | null }) {
   const tipo = fd.get('destino_tipo');
   if (!isDestinoTipo(tipo)) throw new DestinoInvalido('Escolha o tipo de destino.');
   const valor = texto(fd, 'destino_valor', 2048);
+  // Destino Google que não mudou fica como está: placas antigas nunca são convertidas nem recusadas.
+  if (tipo === 'google_reviews' && tipo === atual.destino_tipo && valor === atual.destino_valor && atual.destino_url) {
+    return { tipo, valor, url: atual.destino_url };
+  }
   const url = montarDestinoUrl(tipo, valor, texto(fd, 'mensagem', 500));
   return { tipo, valor, url };
 }
@@ -166,7 +170,7 @@ export async function configurarPlaquinha(_: ResultadoConfiguracao, fd: FormData
     if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
 
     // Valida tudo antes de gravar qualquer coisa.
-    const destino = lerDestino(fd);
+    const destino = lerDestino(fd, p);
     const modo = fd.get('cliente_modo') === 'novo' ? 'novo' : 'existente';
     let clienteId: string;
     let clienteNome: string;
@@ -216,7 +220,7 @@ export async function salvarDestino(_: ActionState, fd: FormData): Promise<Actio
     const id = texto(fd, 'id', 64);
     const p = await repo.obterPlaquinha(id);
     if (!p) throw new ErroDeNegocio('Plaquinha não encontrada.');
-    await repo.salvarDestino(id, lerDestino(fd));
+    await repo.salvarDestino(id, lerDestino(fd, p));
     let msg = 'Destino salvo.';
     if (p.status === 'aguardando') {
       await repo.alterarStatus(id, 'ativa');
