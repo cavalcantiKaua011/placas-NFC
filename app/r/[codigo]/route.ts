@@ -3,6 +3,7 @@ import { resolverCodigo } from '@/lib/redirect';
 import { normalizarCodigo } from '@/lib/codigo';
 import { isDemo } from '@/lib/env';
 import { MENSAGENS_ESTADO, paginaEstadoHtml } from '@/lib/pagina-estado';
+import { ipDoVisitante } from '@/lib/ip';
 
 export const dynamic = 'force-dynamic';
 // O estado da plaquinha vem sempre do banco: nenhuma consulta pode sair do cache de dados.
@@ -35,8 +36,8 @@ export async function GET(request: NextRequest, props: { params: Promise<{ codig
     /* mantém o valor original */
   }
 
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip');
-  const resultado = await resolverCodigo(bruto, { ip: ip ?? null, userAgent: request.headers.get('user-agent') });
+  const ip = ipDoVisitante(request.headers);
+  const resultado = await resolverCodigo(bruto, { ip, userAgent: request.headers.get('user-agent') });
 
   if (resultado.tipo === 'redirecionar') {
     if (isDemo()) {
