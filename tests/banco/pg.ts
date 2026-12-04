@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 /**
  * Postgres de verdade (PGlite, em memória) para testar as migrações SQL.
- * Simula o mínimo do Supabase: schema auth, papéis anon/authenticated e auth.uid().
+ * Simula o mínimo do Supabase: schema auth, papéis anon/authenticated, auth.uid() e auth.jwt().
  */
 const raiz = fileURLToPath(new URL('../../supabase/', import.meta.url));
 
@@ -25,6 +25,8 @@ export async function novoBanco() {
     create table auth.users (id uuid primary key, email text);
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable
+      as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
     grant usage on schema auth to anon, authenticated;
     grant usage on schema public to anon, authenticated;
     insert into auth.users values ('${ADMIN}', 'admin@teste.local'), ('${INTRUSO}', 'intruso@teste.local');

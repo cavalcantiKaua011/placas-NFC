@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { Logo } from '@/components/ui/Logo';
 import { Sidebar } from '@/components/painel/Sidebar';
 import { sair } from './actions';
+import { ROTA_2FA } from '@/lib/mfa';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -13,6 +14,7 @@ export default async function PainelLayout({ children }: { children: React.React
   const sessao = await obterSessao();
 
   if (sessao.estado === 'anonimo') redirect('/login');
+  if (sessao.estado === 'mfa-verificar' || sessao.estado === 'mfa-cadastrar') redirect(ROTA_2FA);
 
   if (sessao.estado === 'sem-config') {
     return (
