@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useEffect, useRef, useState, useActionState } from 'react';
 import { CheckCircle2, ClipboardPaste, Globe, Instagram, Link2, MessageCircle, Star, UtensilsCrossed, AlertCircle, X } from 'lucide-react';
 import { salvarDestino } from '@/app/painel/actions';
 import { DESTINOS, DESTINO_TIPOS, mensagemDoWhatsapp, previaDestino } from '@/lib/destino';
@@ -294,7 +293,7 @@ export function DestinoForm({
   valor: string | null;
   url: string | null;
 }) {
-  const [state, action] = useFormState<ActionState, FormData>(salvarDestino, {});
+  const [state, action] = useActionState<ActionState, FormData>(salvarDestino, {});
   const [editando, setEditando] = useState(!url);
   return (
     <form action={action} className="space-y-4">

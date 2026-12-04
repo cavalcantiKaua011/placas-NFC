@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useEffect, useRef, useState, useActionState } from 'react';
 import { Plus } from 'lucide-react';
 import { criarPlaquinhas, importarCodigos } from '@/app/painel/actions';
 import { Dialog } from '@/components/ui/Dialog';
@@ -12,8 +11,8 @@ import type { ActionState } from '@/lib/types';
 export function NovaPlaquinhaDialog({ label = 'Nova plaquinha' }: { label?: string }) {
   const [open, setOpen] = useState(false);
   const [aba, setAba] = useState<'gerar' | 'importar'>('gerar');
-  const [gerarState, gerar] = useFormState<ActionState, FormData>(criarPlaquinhas, {});
-  const [importarState, importar] = useFormState<ActionState, FormData>(importarCodigos, {});
+  const [gerarState, gerar] = useActionState<ActionState, FormData>(criarPlaquinhas, {});
+  const [importarState, importar] = useActionState<ActionState, FormData>(importarCodigos, {});
   const importRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {

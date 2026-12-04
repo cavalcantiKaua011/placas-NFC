@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
-import { useFormState } from 'react-dom';
+import { useCallback, useEffect, useMemo, useState, useTransition, useActionState } from 'react';
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, RotateCcw, Search } from 'lucide-react';
 import { configurarPlaquinha, consultarCodigo, type ConsultaCodigo, type ResultadoConfiguracao } from '@/app/painel/actions';
 import { CamposDestino } from './DestinoForm';
@@ -49,7 +48,7 @@ export function ConfigurarWizard({
   const [modo, setModo] = useState<'existente' | 'novo'>(clientes.length ? 'existente' : 'novo');
   const [clienteId, setClienteId] = useState('');
   const [filtro, setFiltro] = useState('');
-  const [state, action] = useFormState<ResultadoConfiguracao, FormData>(configurarPlaquinha, {});
+  const [state, action] = useActionState<ResultadoConfiguracao, FormData>(configurarPlaquinha, {});
   const [leitura, setLeitura] = useState(0); // recarrega os campos a cada localização
   const [chave, setChave] = useState(0); // reinicia o formulário
 

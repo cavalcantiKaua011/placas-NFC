@@ -20,7 +20,8 @@ import { GravarNfc } from '@/components/painel/GravarNfc';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Plaquinha' };
 
-export default async function PlaquinhaPage({ params }: { params: { id: string } }) {
+export default async function PlaquinhaPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { repo, demo } = await paginaAdmin();
   if (!/^[\w-]{1,64}$/.test(params.id)) notFound();
   const p = await repo.obterPlaquinha(params.id);
@@ -31,7 +32,7 @@ export default async function PlaquinhaPage({ params }: { params: { id: string }
     repo.listarClientes(),
     repo.listarAcessos({ codigo: p.codigo_publico, pagina: 1, porPagina: 8 }),
   ]);
-  const link = urlPublica(getSiteUrl(), p.codigo_publico);
+  const link = urlPublica(await getSiteUrl(), p.codigo_publico);
   const svg = await qrSvg(link);
 
   return (

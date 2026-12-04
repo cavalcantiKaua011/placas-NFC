@@ -21,7 +21,8 @@ const MENSAGENS: Record<string, { titulo: string; texto: string }> = {
 
 export const metadata = { title: 'Plaquinha indisponível', robots: { index: false } };
 
-export default function Indisponivel({ searchParams }: { searchParams: { motivo?: string } }) {
+export default async function Indisponivel(props: { searchParams: Promise<{ motivo?: string }> }) {
+  const searchParams = await props.searchParams;
   const msg = MENSAGENS[searchParams.motivo ?? ''] ?? MENSAGENS['nao-encontrada'];
   return (
     <main className="grid min-h-screen place-items-center px-6">

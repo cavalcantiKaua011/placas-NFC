@@ -8,9 +8,9 @@ import { fetchSemCache } from '@/lib/supabase/sem-cache';
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 /** Cliente com a sessão do administrador (Server Components, Server Actions, Route Handlers). */
-export function createClient() {
+export async function createClient() {
   const { url, anonKey } = requireSupabaseEnv();
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient(url, anonKey, {
     global: { fetch: fetchSemCache },

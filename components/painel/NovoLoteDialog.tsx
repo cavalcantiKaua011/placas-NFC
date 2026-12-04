@@ -1,8 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useEffect, useState, useActionState } from 'react';
 import { Plus } from 'lucide-react';
 import { criarLote, type ResultadoLote } from '@/app/painel/actions';
 import { Dialog } from '@/components/ui/Dialog';
@@ -22,7 +21,7 @@ export function NovoLoteDialog({ label = 'Novo lote' }: { label?: string }) {
   const [dist, setDist] = useState<Distribuicao[]>(() => distribuirIgualmente(300));
   // A chave identifica ESTE pedido: reenviar (duplo clique, rede caiu) devolve o mesmo lote.
   const [chave, setChave] = useState('');
-  const [state, action] = useFormState<ResultadoLote, FormData>(criarLote, {});
+  const [state, action] = useActionState<ResultadoLote, FormData>(criarLote, {});
 
   useEffect(() => {
     if (state.ok && state.loteId) router.push(`/painel/lotes/${state.loteId}`);

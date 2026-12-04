@@ -1,6 +1,5 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createClient } from '@/lib/supabase/server';
 import { urlPublica } from '@/lib/site';
 import type {
   Acesso, Cliente, ClienteDados, Evento, Exportacao, Lote, LoteStatus, NfcMetodo, PlaquinhaDetalhe, PlaquinhaItem, Stats, Status,
@@ -95,8 +94,8 @@ export class SupabaseRepo implements Repo {
   readonly modo = 'supabase' as const;
   private db: SupabaseClient;
 
-  constructor(db?: SupabaseClient) {
-    this.db = db ?? createClient();
+  constructor(db: SupabaseClient) {
+    this.db = db;
   }
 
   async stats(): Promise<Stats> {

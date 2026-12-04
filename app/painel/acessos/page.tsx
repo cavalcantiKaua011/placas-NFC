@@ -13,11 +13,10 @@ export const dynamic = 'force-dynamic';
 const POR_PAGINA = 50;
 const dataValida = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 
-export default async function AcessosPage({
-  searchParams,
-}: {
-  searchParams: { de?: string; ate?: string; codigo?: string; pagina?: string };
+export default async function AcessosPage(props: {
+  searchParams: Promise<{ de?: string; ate?: string; codigo?: string; pagina?: string }>;
 }) {
+  const searchParams = await props.searchParams;
   const { repo } = await paginaAdmin();
   const de = dataValida(searchParams.de);
   const ate = dataValida(searchParams.ate);

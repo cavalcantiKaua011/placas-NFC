@@ -8,7 +8,8 @@ import { destinoSeguro } from '@/lib/destino-login';
 export const metadata = { title: 'Entrar' };
 export const dynamic = 'force-dynamic';
 
-export default function LoginPage({ searchParams }: { searchParams: { next?: string } }) {
+export default async function LoginPage(props: { searchParams: Promise<{ next?: string }> }) {
+  const searchParams = await props.searchParams;
   const demo = isDemo();
   const configurado = Boolean(supabaseEnv());
 

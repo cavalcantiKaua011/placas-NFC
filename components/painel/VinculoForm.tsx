@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { useFormState } from 'react-dom';
+import { useState, useActionState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { vincularCliente } from '@/app/painel/actions';
 import { SubmitButton } from '@/components/ui/SubmitButton';
@@ -20,7 +19,7 @@ export function VinculoForm({
   clienteAtual: { id: string; nome: string } | null;
   clientes: { id: string; nome_empresa: string }[];
 }) {
-  const [state, action] = useFormState<ActionState, FormData>(vincularCliente, {});
+  const [state, action] = useActionState<ActionState, FormData>(vincularCliente, {});
   const [selecionado, setSelecionado] = useState(clienteAtual?.id ?? '');
   const trocando = Boolean(clienteAtual && selecionado !== clienteAtual.id);
 

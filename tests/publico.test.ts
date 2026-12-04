@@ -19,7 +19,7 @@ const UA = {
 };
 
 const acessar = (codigo: string, headers: Record<string, string> = {}) =>
-  GET(new NextRequest(`https://plaquinhas.exemplo.com.br/r/${codigo}`, { headers }), { params: { codigo } });
+  GET(new NextRequest(`https://plaquinhas.exemplo.com.br/r/${codigo}`, { headers }), { params: Promise.resolve({ codigo }) });
 
 describe('rota pública /r/CODIGO', () => {
   beforeEach(() => {

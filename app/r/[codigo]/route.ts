@@ -26,7 +26,8 @@ function semCache<T extends Response>(res: T): T {
  * - Não expõe dados do cliente: o visitante só recebe o redirecionamento ou uma página de estado.
  * - A página de estado é servida neste mesmo endereço (sem redirecionar para outra URL).
  */
-export async function GET(request: NextRequest, { params }: { params: { codigo: string } }) {
+export async function GET(request: NextRequest, props: { params: Promise<{ codigo: string }> }) {
+  const params = await props.params;
   let bruto = params.codigo;
   try {
     bruto = decodeURIComponent(params.codigo);

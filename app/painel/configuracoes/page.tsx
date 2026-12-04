@@ -23,7 +23,7 @@ function Linha({ ok, titulo, children }: { ok: boolean; titulo: string; children
 
 export default async function ConfiguracoesPage() {
   const { email, demo, repo } = await paginaAdmin();
-  const base = getSiteUrl();
+  const base = await getSiteUrl();
   const dominioOk = siteUrlConfigurada();
   let conexao = true;
   try {

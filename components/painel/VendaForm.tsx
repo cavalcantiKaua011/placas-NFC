@@ -1,13 +1,13 @@
 'use client';
 
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 import { salvarVenda } from '@/app/painel/actions';
 import { SubmitButton } from '@/components/ui/SubmitButton';
 import { FormMessage } from '@/components/ui/FormMessage';
 import type { ActionState } from '@/lib/types';
 
 export function VendaForm({ id, dataVenda, valorVenda }: { id: string; dataVenda: string | null; valorVenda: number | null }) {
-  const [state, action] = useFormState<ActionState, FormData>(salvarVenda, {});
+  const [state, action] = useActionState<ActionState, FormData>(salvarVenda, {});
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="id" value={id} />

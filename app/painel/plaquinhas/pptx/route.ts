@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     return erro(400, 'Pedido inválido.');
   }
 
-  const base = getSiteUrl();
+  const base = await getSiteUrl();
   let arquivo: ArquivoImpressao;
   try {
     if (typeof pedido.loteId === 'string' && /^[\w-]{1,64}$/.test(pedido.loteId)) {

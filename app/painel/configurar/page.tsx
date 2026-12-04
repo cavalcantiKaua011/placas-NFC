@@ -7,7 +7,10 @@ import { ConfigurarWizard } from '@/components/painel/ConfigurarWizard';
 export const metadata = { title: 'Configurar plaquinha' };
 export const dynamic = 'force-dynamic';
 
-export default async function ConfigurarPage({ searchParams }: { searchParams: { codigo?: string; link?: string | string[] } }) {
+export default async function ConfigurarPage(props: {
+  searchParams: Promise<{ codigo?: string; link?: string | string[] }>;
+}) {
+  const searchParams = await props.searchParams;
   const { repo, demo } = await paginaAdmin();
   const clientes = await repo.listarClientes();
   return (

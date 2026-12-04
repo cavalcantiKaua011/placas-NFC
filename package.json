@@ -17,10 +17,10 @@
     "jsqr": "^1.4.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.460.0",
-    "next": "^14.2.30",
+    "next": "^15.5.29",
     "qrcode": "^1.5.4",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "server-only": "^0.0.1"
   },
   "devDependencies": {
@@ -28,15 +28,18 @@
     "@types/node": "^20.17.0",
     "@types/pngjs": "^6.0.5",
     "@types/qrcode": "^1.5.5",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.1",
-    "eslint-config-next": "^14.2.30",
+    "eslint-config-next": "^15.5.29",
     "pngjs": "^7.0.0",
-    "postcss": "^8.4.49",
+    "postcss": "^8.5.34",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
+  },
+  "overrides": {
+    "postcss": "$postcss"
   }
 }

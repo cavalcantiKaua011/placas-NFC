@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useFormState } from 'react-dom';
+import { useState, useTransition, useActionState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { alterarSenha, restaurarDemo } from '@/app/painel/actions';
 import { SubmitButton } from '@/components/ui/SubmitButton';
@@ -9,7 +8,7 @@ import { FormMessage } from '@/components/ui/FormMessage';
 import type { ActionState } from '@/lib/types';
 
 export function AlterarSenhaForm() {
-  const [state, action] = useFormState<ActionState, FormData>(alterarSenha, {});
+  const [state, action] = useActionState<ActionState, FormData>(alterarSenha, {});
   return (
     <form action={action} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">

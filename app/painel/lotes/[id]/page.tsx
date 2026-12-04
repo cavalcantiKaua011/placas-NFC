@@ -22,7 +22,8 @@ function Linha({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   );
 }
 
-export default async function LotePage({ params }: { params: { id: string } }) {
+export default async function LotePage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { repo } = await paginaAdmin();
   if (!/^[\w-]{1,64}$/.test(params.id)) notFound();
   const lote = await repo.obterLote(params.id);

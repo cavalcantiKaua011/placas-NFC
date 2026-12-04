@@ -17,11 +17,10 @@ export const dynamic = 'force-dynamic';
 
 const POR_PAGINA = 25;
 
-export default async function PlaquinhasPage({
-  searchParams,
-}: {
-  searchParams: { busca?: string; status?: string; pagina?: string };
+export default async function PlaquinhasPage(props: {
+  searchParams: Promise<{ busca?: string; status?: string; pagina?: string }>;
 }) {
+  const searchParams = await props.searchParams;
   const { repo } = await paginaAdmin();
   const busca = (searchParams.busca ?? '').slice(0, 60);
   const status = (STATUS_LIST as string[]).includes(searchParams.status ?? '') ? (searchParams.status as Status) : '';
@@ -31,7 +30,7 @@ export default async function PlaquinhasPage({
     repo.listarPlaquinhas({ busca, status, pagina, porPagina: POR_PAGINA }),
     repo.contagemPorStatus(),
   ]);
-  const base = getSiteUrl();
+  const base = await getSiteUrl();
   const totalGeral = contagem.ativa + contagem.aguardando + contagem.desativada;
   const filtrando = Boolean(busca || status);
 

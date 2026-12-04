@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useActionState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFormState } from 'react-dom';
 import { Trash2, UserPlus } from 'lucide-react';
 import { atualizarCliente, criarCliente, excluirCliente } from '@/app/painel/actions';
 import { Dialog } from '@/components/ui/Dialog';
@@ -38,7 +37,7 @@ function Campos({ c }: { c?: Partial<Cliente> }) {
 export function NovoClienteDialog({ abrirInicial = false }: { abrirInicial?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(abrirInicial);
-  const [state, action] = useFormState<ActionState & { id?: string }, FormData>(criarCliente, {});
+  const [state, action] = useActionState<ActionState & { id?: string }, FormData>(criarCliente, {});
 
   useEffect(() => {
     if (state.ok && state.id) router.push(`/painel/clientes/${state.id}`);
@@ -64,7 +63,7 @@ export function NovoClienteDialog({ abrirInicial = false }: { abrirInicial?: boo
 }
 
 export function EditarClienteForm({ cliente }: { cliente: Cliente }) {
-  const [state, action] = useFormState<ActionState, FormData>(atualizarCliente, {});
+  const [state, action] = useActionState<ActionState, FormData>(atualizarCliente, {});
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="id" value={cliente.id} />

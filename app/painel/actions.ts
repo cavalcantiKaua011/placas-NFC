@@ -98,7 +98,7 @@ export async function criarPlaquinhas(_: ActionState, fd: FormData): Promise<Act
     const { repo, demo } = await acaoAdmin();
     const qtd = Number(fd.get('quantidade'));
     if (!Number.isInteger(qtd) || qtd < 1 || qtd > 100) throw new ErroDeNegocio('Quantidade deve ser entre 1 e 100.');
-    const criadas = await repo.criarPlaquinhas(qtd, getSiteUrl());
+    const criadas = await repo.criarPlaquinhas(qtd, await getSiteUrl());
     atualizarTelas();
     const cods = criadas.map((p) => p.codigo_publico);
     return sucesso(
@@ -121,7 +121,7 @@ export async function importarCodigos(_: ActionState, fd: FormData): Promise<Act
     }
     if (!validos.length) throw new ErroDeNegocio('Cole pelo menos um código.');
     if (validos.length > 500) throw new ErroDeNegocio('Importe no máximo 500 códigos por vez.');
-    const { criadas, existentes } = await repo.importarCodigos(validos, getSiteUrl());
+    const { criadas, existentes } = await repo.importarCodigos(validos, await getSiteUrl());
     atualizarTelas();
     const partes = [`${criadas.length} importado(s)`];
     if (existentes.length) partes.push(`${existentes.length} já existia(m) e foi(ram) ignorado(s)`);
@@ -236,7 +236,7 @@ export async function configurarPlaquinha(_: ResultadoConfiguracao, fd: FormData
       resultado: {
         id,
         codigo_publico: p.codigo_publico,
-        url_publica: urlPublica(getSiteUrl(), p.codigo_publico),
+        url_publica: urlPublica(await getSiteUrl(), p.codigo_publico),
         destino_url: gravada?.destino_url ?? destino?.url ?? p.destino_url ?? '',
         destino_mantido: !destino,
         cliente: gravada?.nome_empresa ?? clienteNome,
@@ -409,7 +409,7 @@ export async function criarLote(_: ResultadoLote, fd: FormData): Promise<Resulta
       quantidade,
       distribuicao: v.limpa,
       chave,
-      siteUrl: getSiteUrl(),
+      siteUrl: await getSiteUrl(),
       formatoCm: FORMATO_ALVO_CM,
       observacoes: texto(fd, 'observacoes', 500) || null,
     });
@@ -501,7 +501,7 @@ export async function alterarSenha(_: ActionState, fd: FormData): Promise<Action
     const confirmar = String(fd.get('confirmar') ?? '');
     if (senha.length < 10) throw new ErroDeNegocio('A senha precisa ter pelo menos 10 caracteres.');
     if (senha !== confirmar) throw new ErroDeNegocio('As senhas não coincidem.');
-    const { error } = await createClient().auth.updateUser({ password: senha });
+    const { error } = await (await createClient()).auth.updateUser({ password: senha });
     if (error) throw new ErroDeNegocio(error.message);
     return { ok: true, message: 'Senha alterada.' };
   } catch (e) {
@@ -523,10 +523,10 @@ export async function restaurarDemo(): Promise<ActionState> {
 
 export async function sair() {
   if (isDemo()) {
-    cookies().delete(DEMO_COOKIE);
+    (await cookies()).delete(DEMO_COOKIE);
   } else {
     try {
-      await createClient().auth.signOut();
+      await (await createClient()).auth.signOut();
     } catch {
       /* sem sessão */
     }

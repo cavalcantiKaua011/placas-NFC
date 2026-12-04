@@ -11,7 +11,8 @@ import { NovoClienteDialog } from '@/components/painel/ClienteForm';
 export const metadata = { title: 'Clientes' };
 export const dynamic = 'force-dynamic';
 
-export default async function ClientesPage({ searchParams }: { searchParams: { busca?: string; novo?: string } }) {
+export default async function ClientesPage(props: { searchParams: Promise<{ busca?: string; novo?: string }> }) {
+  const searchParams = await props.searchParams;
   const { repo } = await paginaAdmin();
   const busca = (searchParams.busca ?? '').slice(0, 60);
   const clientes = await repo.listarClientes(busca);

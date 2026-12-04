@@ -8,7 +8,8 @@ import { Logo } from '@/components/ui/Logo';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Redirecionamento (demonstração)', robots: { index: false } };
 
-export default async function RedirectDemo({ params }: { params: { codigo: string } }) {
+export default async function RedirectDemo(props: { params: Promise<{ codigo: string }> }) {
+  const params = await props.params;
   if (!isDemo()) notFound();
   const codigo = normalizarCodigo(params.codigo);
   const p = codigo ? await new DemoRepo().buscarPorCodigo(codigo) : null;

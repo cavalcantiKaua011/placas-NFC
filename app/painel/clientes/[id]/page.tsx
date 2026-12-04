@@ -11,7 +11,8 @@ import { EditarClienteForm, ExcluirCliente } from '@/components/painel/ClienteFo
 export const metadata = { title: 'Cliente' };
 export const dynamic = 'force-dynamic';
 
-export default async function ClientePage({ params }: { params: { id: string } }) {
+export default async function ClientePage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { repo } = await paginaAdmin();
   if (!/^[\w-]{1,64}$/.test(params.id)) notFound();
   const c = await repo.obterCliente(params.id);
