@@ -6,7 +6,7 @@ export const metadata = { title: 'Política de privacidade' };
 export const dynamic = 'force-static';
 
 // Encarregado pelo tratamento de dados pessoais (LGPD, art. 41). Preencher antes de publicar.
-const ENCARREGADO = { nome: '[PREENCHER]', contato: '[PREENCHER]' };
+const ENCARREGADO = { nome: 'Rogério Moreira', contato: '[PREENCHER]' };
 const ATUALIZADA_EM = 'dezembro de 2026';
 
 export default function PrivacidadePage() {
