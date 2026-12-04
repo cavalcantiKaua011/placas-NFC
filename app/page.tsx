@@ -139,7 +139,12 @@ export default function Home() {
       <footer className="border-t border-line/60 py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:flex-row md:px-8">
           <Logo />
-          <p>© {new Date().getFullYear()} Placas NFC</p>
+          <p>
+            © {new Date().getFullYear()} Placas NFC ·{' '}
+            <Link href="/privacidade" className="underline underline-offset-2 hover:text-zinc-300">
+              Política de privacidade
+            </Link>
+          </p>
         </div>
       </footer>
     </div>
